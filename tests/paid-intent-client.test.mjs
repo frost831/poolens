@@ -29,6 +29,7 @@ function harness(names, overrides = {}) {
     crypto: webcrypto, URLSearchParams, URL, Uint8Array, Uint32Array,
     setTimeout, clearTimeout, AbortController,
     captureAndAnalyze: () => {},
+    requestAIScanSharingConsent: async () => true,
     partSnapCheckoutRestoring: false, S: { tab: 'errors' }, _scanMode: 'parts', _lastPartSnapResult: null,
     getSplashLensAttribution: () => ({}), rememberPartSnapCheckoutReturn: () => false,
     localStorage: storage({ 'splashlens-scan-client-id': uuid }),
