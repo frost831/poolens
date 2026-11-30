@@ -66,6 +66,8 @@ struct SplashLensWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
+        // The native gallery bridge and installed web shell belong only to this origin.
+        configuration.limitsNavigationsToAppBoundDomains = true
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         let bridgeScript = WKUserScript(
