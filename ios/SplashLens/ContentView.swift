@@ -3,14 +3,35 @@ import WebKit
 import PhotosUI
 
 struct ContentView: View {
+    @State private var loadNotice: String?
+    @State private var retry = 0
+
     var body: some View {
-        SplashLensWebView()
+        VStack(spacing: 0) {
+            if let loadNotice {
+                HStack {
+                    Text(loadNotice).font(.callout)
+                    Spacer()
+                    Button("Try again") {
+                        self.loadNotice = nil
+                        retry += 1
+                    }
+                    .frame(minWidth: 64, minHeight: 44)
+                }
+                .padding(.horizontal)
+                .background(.regularMaterial)
+            }
+            SplashLensWebView(retry: retry) { loadNotice = $0 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
             .ignoresSafeArea(edges: .bottom)
             .background(Color(red: 0.02, green: 0.07, blue: 0.09))
     }
 }
 
 struct SplashLensWebView: UIViewRepresentable {
+    let retry: Int
+    let notify: (String?) -> Void
     private let storeURL = URL(string: "https://app.splashlens.com/?store=ios")!
     private static let nativeBridgeScript = """
     (function () {
@@ -49,6 +70,8 @@ struct SplashLensWebView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let configuration = WKWebViewConfiguration()
+        // The native gallery bridge and installed web shell belong only to this origin.
+        configuration.limitsNavigationsToAppBoundDomains = true
         configuration.defaultWebpagePreferences.allowsContentJavaScript = true
         configuration.allowsInlineMediaPlayback = true
         let bridgeScript = WKUserScript(
@@ -67,20 +90,26 @@ struct SplashLensWebView: UIViewRepresentable {
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.02, green: 0.07, blue: 0.09, alpha: 1)
-        webView.load(URLRequest(url: storeURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30))
+        context.coordinator.loadOnline(webView)
         return webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if context.coordinator.lastRetry != retry {
+            context.coordinator.lastRetry = retry
+            context.coordinator.loadOnline(webView)
+        }
+    }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        coordinator.invalidateStartup()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "splashlensNativeGallery")
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(storeURL: storeURL)
+        Coordinator(storeURL: storeURL, notify: notify)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, PHPickerViewControllerDelegate {
@@ -88,9 +117,81 @@ struct SplashLensWebView: UIViewRepresentable {
         private let storeURL: URL
         private weak var webView: WKWebView?
         private var galleryRequestId: String?
+        var lastRetry = 0
+        private let notify: (String?) -> Void
+        private var rootNavigation: WKNavigation?
+        private var cachedAttempt = false
+        private var startupID = UUID()
+        private var deadline: DispatchWorkItem?
+        private let unavailable = "Field Tools could not open. Check your connection and try again."
 
-        init(storeURL: URL) {
+        init(storeURL: URL, notify: @escaping (String?) -> Void) {
             self.storeURL = storeURL
+            self.notify = notify
+        }
+
+        func invalidateStartup() {
+            startupID = UUID()
+            deadline?.cancel()
+            deadline = nil
+            rootNavigation = nil
+        }
+
+        func loadOnline(_ view: WKWebView) {
+            invalidateStartup()
+            let id = startupID
+            cachedAttempt = false
+            // WebKit can deliver a cancellation, no matching navigation token,
+            // or no terminal callback on first launch. The native action must
+            // not depend on a second (cache-miss) delegate callback.
+            let end = DispatchWorkItem { [weak self, weak view] in
+                guard let self, let view, self.startupID == id, self.webView === view else { return }
+                self.notify(self.unavailable)
+            }
+            deadline = end
+            DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: end)
+            rootNavigation = view.load(URLRequest(url: storeURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 15))
+        }
+
+        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+            guard let root = rootNavigation, root === navigation else { return }
+            invalidateStartup()
+            notify(cachedAttempt ? "Using a saved copy of Field Tools." : nil)
+        }
+
+        private func failed(_ view: WKWebView, _ navigation: WKNavigation?, _ error: Error) {
+            guard let root = rootNavigation, root === navigation else { return }
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+            // Never use a cached response for a TLS, authentication or redirected URL failure.
+            let address = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            let offline = ns.domain == NSURLErrorDomain && [
+                NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost,
+                NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed
+            ].contains(ns.code)
+            if !cachedAttempt && offline && address == storeURL {
+                cachedAttempt = true
+                let id = startupID
+                // Allow explicit retry immediately and issue exactly one local
+                // lookup after the failing navigation's delegate has returned.
+                notify("Field Tools is offline. Checking for a saved copy.")
+                rootNavigation = nil
+                DispatchQueue.main.async { [weak self, weak view] in
+                    guard let self, let view, self.startupID == id, self.webView === view else { return }
+                    self.rootNavigation = view.load(URLRequest(url: self.storeURL, cachePolicy: .returnCacheDataDontLoad, timeoutInterval: 10))
+                }
+            } else {
+                invalidateStartup()
+                notify(unavailable)
+            }
+        }
+
+        func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed(view, navigation, error)
+        }
+
+        func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            failed(view, navigation, error)
         }
 
         func attach(_ webView: WKWebView) {
@@ -121,7 +222,10 @@ struct SplashLensWebView: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            webView.load(URLRequest(url: storeURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30))
+            // A repeatedly terminating process must not keep extending the
+            // startup deadline. The user can reopen it in this same web view.
+            invalidateStartup()
+            notify("Field Tools was interrupted. Try again to reopen it.")
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
