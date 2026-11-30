@@ -1,0 +1,33 @@
+[
+  {
+    "path": "index.html",
+    "status": 200,
+    "servedBytes": 165621,
+    "servedSha256": "41dd930dde2995109c156984c10ae5bb32e46463ea8b89066ed6f9581169213c",
+    "localSha256": "00a5bfab1a86131c72e09de2b4a837e724cc91d3691688594a34cf5065a4cb3a",
+    "etag": null,
+    "checkedAt": "2026-11-30T19:05:56.9855205Z"
+  },
+  {
+    "path": "js/app.js",
+    "status": 200,
+    "servedBytes": 756661,
+    "servedSha256": "f300876601b077bd20f2858c45820a5191e6e426faf719b7e4444d0bac0fda5a",
+    "localSha256": "f300876601b077bd20f2858c45820a5191e6e426faf719b7e4444d0bac0fda5a",
+    "etag": [
+      "W/\"99e03620775585b8baa22fee8e9e342d\""
+    ],
+    "checkedAt": "2026-11-30T19:05:57.9019559Z"
+  },
+  {
+    "path": "sw.js",
+    "status": 200,
+    "servedBytes": 3422,
+    "servedSha256": "4e7b1d4c5f06d698cfe81e777f27f12580bcd5abe22379b70d8920e39433b939",
+    "localSha256": "4e7b1d4c5f06d698cfe81e777f27f12580bcd5abe22379b70d8920e39433b939",
+    "etag": [
+      "W/\"a12f3ad5443e3a167e3ae2359ed2c13e\""
+    ],
+    "checkedAt": "2026-11-30T19:05:58.4232002Z"
+  }
+]

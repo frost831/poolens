@@ -1,0 +1,41 @@
+{
+  "checkedAt": "2026-11-30T19:02:40.396Z",
+  "before": false,
+  "results": [
+    {
+      "viewport": "desktop",
+      "width": 1440,
+      "height": 1000,
+      "result": "PASS",
+      "source": "https://app.splashlens.com/?store=ios&tab=counter"
+    },
+    {
+      "viewport": "mobile",
+      "width": 390,
+      "height": 844,
+      "result": "PASS",
+      "source": "https://app.splashlens.com/?store=ios&tab=counter"
+    },
+    {
+      "viewport": "compact",
+      "width": 320,
+      "height": 568,
+      "result": "PASS",
+      "source": "https://app.splashlens.com/?store=ios&tab=counter"
+    },
+    {
+      "viewport": "landscape",
+      "width": 844,
+      "height": 390,
+      "result": "PASS",
+      "source": "https://app.splashlens.com/?store=ios&tab=counter"
+    },
+    {
+      "viewport": "wide-mobile",
+      "width": 768,
+      "height": 1024,
+      "result": "PASS",
+      "source": "https://app.splashlens.com/?store=ios&tab=counter"
+    }
+  ]
+}
