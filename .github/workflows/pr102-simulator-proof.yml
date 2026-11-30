@@ -45,7 +45,10 @@ jobs:
       - name: Exercise real wrapper, not a replacement web fixture
         run: |
           set -euo pipefail
-          xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test
+          xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO \
+            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testAccountKeepsUnsentDraft \
+            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testGalleryCancelAndManualRecovery \
+            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testStoreManualAnswerPortrait test
       - name: Select only anonymous QA screenshots and test summary
         if: ${{ !cancelled() }}
         run: |

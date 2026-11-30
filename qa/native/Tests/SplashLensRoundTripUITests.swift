@@ -28,6 +28,7 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     private func tapVisible(_ element: XCUIElement, timeout: TimeInterval = 12,
                             file: StaticString = #filePath, line: UInt = #line) {
+        dismissOptionalFieldFeedback()
         let exists = element.waitForExistence(timeout: timeout)
         if !exists { captureFailure() }
         XCTAssertTrue(exists, "Expected control missing", file: file, line: line)
@@ -46,6 +47,14 @@ final class SplashLensRoundTripUITests: XCTestCase {
         element.tap()
     }
 
+    private func dismissOptionalFieldFeedback() {
+        // Only the named voluntary tester survey. Never send feedback or touch
+        // the account sheet's similarly named cancel button.
+        let heading = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "What slowed you down today?")).firstMatch
+        let later = app.buttons["Not Now"].firstMatch
+        if heading.exists && later.exists && later.isHittable { later.tap() }
+    }
+
     private func enterTools() {
         // On repeat launches the last field tab may be Scan. A real consent sheet
         // covers the navigation; swiping the obscured nav isn't a user action.
@@ -53,6 +62,7 @@ final class SplashLensRoundTripUITests: XCTestCase {
         let decline = app.buttons["Use photo or lookup"].firstMatch
         let deadline = Date().addingTimeInterval(35)
         repeat {
+            dismissOptionalFieldFeedback()
             if decline.exists && decline.isHittable { decline.tap() }
             if nav.exists && nav.isHittable { nav.tap() }
             let intro = app.staticTexts["Pick what is in front of you."].firstMatch
@@ -69,6 +79,7 @@ final class SplashLensRoundTripUITests: XCTestCase {
         let gallery = app.buttons["Pick Gallery"].firstMatch
         let deadline = Date().addingTimeInterval(20)
         repeat {
+            dismissOptionalFieldFeedback()
             if decline.exists && decline.isHittable { decline.tap() }
             if gallery.exists && gallery.isHittable && (!decline.exists || !decline.isHittable) { return }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
@@ -161,7 +172,18 @@ final class SplashLensRoundTripUITests: XCTestCase {
         tapVisible(app.buttons["Verify email"].firstMatch)
         let email = app.textFields.matching(NSPredicate(format:"label CONTAINS[c] 'Work email' OR placeholderValue == 'you@company.com'")).firstMatch
         tapVisible(email)
-        email.typeText("qa@example.invalid")
+        var entered = ""
+        for character in "qa@example.invalid" {
+            entered.append(character)
+            email.typeText(String(character))
+            let expected = entered
+            let applied = NSPredicate { _,_ in email.value as? String == expected }
+            let status = XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:applied,object:nil)], timeout:5)
+            if status != .completed { capture("account-before-rotation") }
+            XCTAssertEqual(status,.completed,"Email input changed before any rotation")
+        }
+        XCTAssertEqual(email.value as? String,"qa@example.invalid")
+        capture("account-before-rotation")
         XCTAssertTrue(app.keyboards.firstMatch.exists)
         rotate(.landscapeRight, "account-right-draft", landscape: true)
         XCTAssertEqual(email.value as? String, "qa@example.invalid")
@@ -191,5 +213,21 @@ final class SplashLensRoundTripUITests: XCTestCase {
         XCTAssertEqual(field.value as? String, "E05")
         capture("gallery-manual-recovery")
         assertStoreControls()
+    }
+
+    func testStoreManualAnswerPortrait() {
+        enterTools()
+        tapVisible(app.buttons["Errors"].firstMatch)
+        let s=app.searchFields["Search equipment codes, symptoms, and brands"].firstMatch
+        tapVisible(s)
+        for (key,want) in [("E","E"),("0","E0"),("5","E05")] {
+            s.typeText(key)
+            XCTAssertEqual(s.value as? String,want)
+        }
+        let hit=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'E05' AND label CONTAINS[c] 'flue' AND label CONTAINS[c] 'temperature'")).firstMatch
+        tapVisible(hit)
+        XCTAssertTrue(hit.isHittable)
+        XCTAssertFalse(app.keyboards.firstMatch.exists,"Do not use a keyboard-obscured result for the listing")
+        capture("equipment-code-answer-portrait")
     }
 }
