@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D203A1E92E004FF0A0EB09A1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = D203A1E92E004FF0A0EB09A2 /* PrivacyInfo.xcprivacy */; };
 		A4C3029C68D94B8FBFD5039E /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = E4FD672B477D41E9B5F68209 /* LaunchScreen.storyboard */; };
 		29B9C82C714E1113A4B84960 /* SplashLensApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 963CE621AC96A7DDF970F9A8 /* SplashLensApp.swift */; };
 		62E70562313F6E2C9E806611 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 0FE108BCC6E27707D3B8C05A /* Assets.xcassets */; };
@@ -14,6 +15,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		D203A1E92E004FF0A0EB09A2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		E4FD672B477D41E9B5F68209 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		0FE108BCC6E27707D3B8C05A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		300DCC78343D79A4D0955011 /* Base.lproj */ = {isa = PBXFileReference; path = Base.lproj; sourceTree = "<group>"; };
@@ -38,6 +40,7 @@
 			children = (
 				DD21C411B127DD8FFDD63297 /* ContentView.swift */,
 				F33C8B2B3BE7F2C14ED62B9A /* Info.plist */,
+				D203A1E92E004FF0A0EB09A2 /* PrivacyInfo.xcprivacy */,
 				963CE621AC96A7DDF970F9A8 /* SplashLensApp.swift */,
 			);
 			name = SplashLens;
@@ -124,6 +127,7 @@
 			files = (
 				62E70562313F6E2C9E806611 /* Assets.xcassets in Resources */,
 				A4C3029C68D94B8FBFD5039E /* LaunchScreen.storyboard in Resources */,
+				D203A1E92E004FF0A0EB09A1 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

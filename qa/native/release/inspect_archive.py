@@ -67,8 +67,11 @@ def inspect(archive, version, build):
 
 if __name__ == "__main__":
     archive, source, destination = sys.argv[1:]
-    require(source == "5bb949da551f9d693904453cd836f358d6a9784f", "unapproved source")
+    require(source == "df26c0751f1ce9b934d2fa8cca8e2e8573f9cde7", "unapproved source")
     result = inspect(pathlib.Path(archive), "1.0.12", "20")
+    require(result["privacyManifestPaths"] == ["PrivacyInfo.xcprivacy"], "missing or unexpected app privacy manifest")
+    bundled = plist(pathlib.Path(archive) / "Products/Applications/SplashLens.app/PrivacyInfo.xcprivacy")
+    require(bundled == plist(pathlib.Path("ios/SplashLens/PrivacyInfo.xcprivacy")), "privacy manifest does not match reviewed source")
     with open(destination, "x") as f:
         json.dump({"source": source, "unsigned": True, **result}, f, indent=2)
         f.write("\n")

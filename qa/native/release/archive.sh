@@ -2,7 +2,7 @@
 # Run only in a trusted one-shot macOS GitHub runner checkout. No distribution
 # identity, provisioning profile, keychain setup, store call or network upload.
 set -eu -o pipefail
-expected=5bb949da551f9d693904453cd836f358d6a9784f
+expected=df26c0751f1ce9b934d2fa8cca8e2e8573f9cde7
 [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_REPOSITORY:-}" == frost831/poolens ]]
 [[ "${RUNNER_OS:-}" == macOS && -n "${RUNNER_TEMP:-}" && -d "$RUNNER_TEMP" ]]
 git diff --exit-code "$expected" HEAD -- ios SplashLens.xcodeproj project.yml

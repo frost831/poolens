@@ -18,7 +18,8 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
-      - run: bash qa/native/release/archive.sh
+      - name: Archive the exact build-20 native inputs and check the packaged privacy declarations
+        run: bash qa/native/release/archive.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: fieldtools20-encrypted-handoff
