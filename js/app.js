@@ -11076,11 +11076,52 @@ function trackStoreShellOpen() {
   trackSplashLensEvent('native_shell_open', { tab: S.tab, store, first_native_open: firstStoreOpen });
 }
 
+async function requestAIScanSharingConsent() {
+  const choice = openSplashLensSheet({
+    eyebrow: 'Optional AI analysis',
+    title: 'Send this scan to AI?',
+    body: 'SplashLens sends this scan image and scan instructions through Cloudflare to Anthropic for AI analysis. Do not include faces, customer private information, IDs, or payment cards. Check AI suggestions against manufacturer references. Manual tools work without sending a photo.',
+    primaryLabel: 'Agree and analyze',
+    secondaryLabel: 'Not now',
+    actionLabel: 'Read privacy policy',
+    onAction: () => {
+      window.open('https://app.splashlens.com/privacy.html', '_blank', 'noopener,noreferrer');
+      return 'Return here to choose whether to send this scan.';
+    },
+  });
+  const form = document.getElementById('splashlens-sheet')?.querySelector('form');
+  form?.querySelector('[data-sheet-action]')?.style.setProperty('min-height', '44px');
+  const keepFocus = (event) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeSplashLensSheet(null);
+    } else if (event.key === 'Tab') {
+      const buttons = [...form.querySelectorAll('button')].filter(button => !button.disabled);
+      const first = buttons[0], last = buttons[buttons.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    }
+  };
+  form?.addEventListener('keydown', keepFocus);
+  form?.querySelector('[data-sheet-cancel]')?.focus({ preventScroll: true });
+  try {
+    return Boolean(await choice);
+  } finally {
+    form?.removeEventListener('keydown', keepFocus);
+  }
+}
+
 async function callAIScan(canvas, mode, result, status, authRetried = false) {
   const generation = captureAndAnalyze.generation || 0;
-  trackSplashLensEvent('ai_scan_attempted', { mode });
   let requestFailure = {};
   try {
+    const approved = await requestAIScanSharingConsent();
+    if (generation !== (captureAndAnalyze.generation || 0)) return;
+    if (!approved) {
+      if (status) status.textContent = 'THIS SCAN WAS NOT SENT TO AI - CODE LOOKUP IS STILL AVAILABLE';
+      return;
+    }
+    trackSplashLensEvent('ai_scan_attempted', { mode });
     const base64 = canvas.toDataURL('image/jpeg', 0.85).replace(/^data:image\/jpeg;base64,/, '');
     const headers = { 'Content-Type': 'application/json', ...getLanguageHeaders() };
     const entitlementToken = getScanEntitlementToken();

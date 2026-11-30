@@ -80,7 +80,7 @@ test('switching tasks during verification never submits the old evidence into th
 
 function aiHarness(fetchResponse){
   const values=new Map();const captureAndAnalyze=()=>{};
-  const c=context(['callAIScan'],{captureAndAnalyze,
+  const c=context(['callAIScan'],{captureAndAnalyze, requestAIScanSharingConsent:async()=>true,
     trackSplashLensEvent(){},getLanguageHeaders:()=>({}),getScanEntitlementToken:()=>'',
     getPartSnapRecoveryContext:()=>null,getSplashLensIdentityProfile:()=>({}),getFieldSaveAccount:()=>({email:'fixture@example.test'}),
     localStorage:{getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)},
@@ -103,6 +103,7 @@ test('server-expired verification resumes the same evidence and retries authenti
 test('late AI results cannot replace a newer task',async()=>{
   let finish;const c=aiHarness(()=>new Promise(r=>finish=r));const result={innerHTML:'new task'};
   const request=c.callAIScan({toDataURL:()=> 'data:image/jpeg;base64,AA=='},'parts_snap',result,{});
+  await new Promise(resolve=>setImmediate(resolve));
   c.captureAndAnalyze.generation=1;
   finish({ok:true,json:async()=>({result:{}})});await request;
   assert.equal(result.innerHTML,'new task');
