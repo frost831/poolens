@@ -2025,6 +2025,68 @@ function focusVolumeInput() {
   }, 80);
 }
 
+function installCodeSearchEditingViewport() {
+  const input = document.getElementById('error-search');
+  const root = document.documentElement;
+  if (!input?.addEventListener || !input.getBoundingClientRect || !root?.classList || input._editingViewportInstalled) return;
+  input._editingViewportInstalled = true;
+  const viewport = window.visualViewport;
+  let frame = 0;
+  let timers = [];
+  let lastTop = 0;
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+  const reset = () => {
+    root.classList.remove('code-search-editing');
+    root.style.removeProperty('--code-search-visible-top');
+  };
+  const fit = () => {
+    frame = 0;
+    const touch = window.matchMedia?.('(pointer: coarse)')?.matches || (window.navigator?.maxTouchPoints || 0) > 0;
+    if (document.activeElement !== input || !touch || window.innerWidth > 1180 || !input.getClientRects().length) {
+      reset();
+      return;
+    }
+    // Keep the active line near the visible top, clear of native keyboard
+    // accessories. Do not replace, refocus or rewrite the user's input.
+    const top = Math.max(0, viewport?.offsetTop || 0);
+    lastTop = top;
+    root.style.setProperty('--code-search-visible-top', `${top}px`);
+    root.classList.add('code-search-editing');
+    const delta = input.getBoundingClientRect().top - top - 12;
+    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+  };
+  const schedule = () => {
+    if (frame) cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(fit);
+  };
+  const settle = () => {
+    clearTimers();
+    schedule();
+    timers = [100, 320, 700].map(delay => setTimeout(schedule, delay));
+  };
+  input.addEventListener('focus', settle);
+  input.addEventListener('blur', () => { clearTimers(); schedule(); });
+  window.addEventListener('resize', settle);
+  window.addEventListener('orientationchange', settle);
+  viewport?.addEventListener('resize', settle);
+  viewport?.addEventListener('scroll', () => {
+    if (Math.abs((viewport.offsetTop || 0) - lastTop) > 1) schedule();
+  });
+  const tab = document.getElementById('tab-errors');
+  if (tab && typeof MutationObserver === 'function') {
+    new MutationObserver(schedule).observe(tab, { attributes: true, attributeFilter: ['class', 'style'] });
+  }
+  window.addEventListener('pagehide', () => {
+    clearTimers();
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0;
+    reset();
+  });
+  window.addEventListener('pageshow', settle);
+}
+document.addEventListener('DOMContentLoaded', installCodeSearchEditingViewport);
+if (document.readyState === 'interactive' || document.readyState === 'complete') installCodeSearchEditingViewport();
+
 function focusErrorSearch(query = '') {
   showTab('errors');
   setTimeout(() => {
