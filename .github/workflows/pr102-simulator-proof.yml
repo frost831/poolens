@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 35
     env:
-      NATIVE_SHA: 7bc37fd65e4bfc0b9584ae616a3e79cc6670afec
+      NATIVE_SHA: 8d6d23d3510ca25dc4f87c5846b2746f1c615d54
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -22,6 +22,8 @@ jobs:
           set -euo pipefail
           git diff --exit-code "$NATIVE_SHA" HEAD -- ios SplashLens.xcodeproj project.yml
           test "$(git rev-parse "$NATIVE_SHA:ios")" = "$(git rev-parse HEAD:ios)"
+          mkdir -p "$RUNNER_TEMP/public-qa"
+          python3 qa/native/hosted_inputs.py > "$RUNNER_TEMP/public-qa/hosted-inputs.json"
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
           xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
