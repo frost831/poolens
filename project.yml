@@ -14,7 +14,10 @@ targets:
     type: application
     platform: iOS
     sources:
-      - ios/SplashLens
+      - path: ios/SplashLens
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: ios/SplashLens/PrivacyInfo.xcprivacy
+        buildPhase: resources
       - ios/Assets.xcassets
       - ios/Base.lproj
     settings:

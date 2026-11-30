@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 35
     env:
-      NATIVE_SHA: 5bb949da551f9d693904453cd836f358d6a9784f
+      NATIVE_SHA: 8e254b0e9a0d2cba758562853dde1cab48b70e70
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO \
-            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testStoreManualAnswerPortrait test
+            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests test
       - name: Select only anonymous QA screenshots and test summary
         if: ${{ !cancelled() }}
         run: |
