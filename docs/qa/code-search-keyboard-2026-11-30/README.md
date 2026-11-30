@@ -12,3 +12,5 @@ Validation:
 - The app-script URL and service-worker cache advance together to `20261130-code-search-keyboard` / `splashlens-v78-code-search-keyboard`; existing exact-version guards are updated without relaxing them.
 
 The real native settled-keyboard check must run against the deployed HTML/JS/SW fingerprints before the build-20 release gate is closed. Native source, archive, signing, account data, backend handlers, pricing and permissions are unchanged by this hosted correction.
+
+The same three browser checks can use a deployed app by setting `SPLASHLENS_CODE_SEARCH_BASE` to its preview or production origin. They still block API calls and external origins; this does not invoke AI analysis, verification messages, checkout or account actions.

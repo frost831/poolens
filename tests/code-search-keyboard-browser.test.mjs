@@ -5,6 +5,11 @@ import { resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
+const remote = process.env.SPLASHLENS_CODE_SEARCH_BASE;
+const origin = remote ? new URL(remote).origin : 'https://splashlens-app.test';
+if (remote) assert.ok(new URL(remote).protocol === 'https:' &&
+  (new URL(remote).hostname === 'app.splashlens.com' || new URL(remote).hostname.endsWith('.poolens.pages.dev')),
+  'Live checks are restricted to SplashLens app deployments');
 async function open(t, touch, width, height) {
   const { chromium } = await import(pathToFileURL(process.env.SPLASHLENS_PLAYWRIGHT_PATH).href);
   const browser = await chromium.launch();
@@ -19,13 +24,14 @@ async function open(t, touch, width, height) {
   });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'https://splashlens-app.test' || url.pathname.startsWith('/api/')) return route.abort();
+    if (url.origin !== origin || url.pathname.startsWith('/api/')) return route.abort();
+    if (remote) return route.continue();
     const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1), file = resolve(root, name);
     if (!file.startsWith(resolve(root) + sep) || !/^(index\.html|manifest\.json|favicon\.svg|js\/|icons\/)/.test(name)) return route.abort();
     try { return route.fulfill({ contentType: /\.m?js$/.test(file) ? 'text/javascript' : /\.html$/.test(file) ? 'text/html' : 'application/json', body: readFileSync(file) }); }
     catch { return route.abort(); }
   });
-  await page.goto('https://splashlens-app.test/?store=ios&utm_source=qa');
+  await page.goto(origin + '/?store=ios&utm_source=qa');
   await page.waitForFunction(() => typeof installCodeSearchEditingViewport === 'function');
   await page.evaluate(() => { revealSplashLensApp(); hideRolePicker(); showTab('errors'); });
   return page;
@@ -86,7 +92,7 @@ for (const width of [750, 874]) test(`touch code entry stays clear through keybo
   assert.equal(await page.locator('#app-shell > header').isVisible(), true);
 });
 
-test('desktop code focus keeps the normal header and two-pane layout', { skip: !process.env.SPLASHLENS_PLAYWRIGHT_PATH }, async t => {
+test('desktop code focus keeps its normal header and search state', { skip: !process.env.SPLASHLENS_PLAYWRIGHT_PATH }, async t => {
   const page = await open(t, false, 1365, 900);
   await page.locator('#error-search').fill('E05');
   assert.equal(await page.locator('html').evaluate(el => el.classList.contains('code-search-editing')), false);
