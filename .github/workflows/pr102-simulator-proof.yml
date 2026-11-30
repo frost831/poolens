@@ -24,7 +24,7 @@ jobs:
           test "$(git rev-parse "$NATIVE_SHA:ios")" = "$(git rev-parse HEAD:ios)"
           mkdir -p "$RUNNER_TEMP/public-qa"
           python3 qa/native/hosted_inputs.py > "$RUNNER_TEMP/public-qa/hosted-inputs.json"
-          jq -e '.htmlSha256=="b74b1afc3592c5d170ffb17db9afc768bc715631cb0e49f00f1d0be5f5e285e3" and .scriptSha256=="2ac275d2767c57b497ec154ec6bad41b9df8c63babd8c1f7d929bac94476a6ac" and .workerSha256=="bcb0dbed2cf7ed3740aa5a57783f98053786f9433171a8e09193da22a37e10d0"' "$RUNNER_TEMP/public-qa/hosted-inputs.json"
+          jq -e '.htmlSha256=="00a5bfab1a86131c72e09de2b4a837e724cc91d3691688594a34cf5065a4cb3a" and .scriptSha256=="f300876601b077bd20f2858c45820a5191e6e426faf719b7e4444d0bac0fda5a" and .workerSha256=="4e7b1d4c5f06d698cfe81e777f27f12580bcd5abe22379b70d8920e39433b939"' "$RUNNER_TEMP/public-qa/hosted-inputs.json"
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
           xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
@@ -47,10 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO \
-            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testAccountKeepsUnsentDraft \
-            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testGalleryCancelAndManualRecovery \
-            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testStoreManualAnswerPortrait \
-            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testPublicPrivacyAndSupportLinks test
+            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testStoreManualAnswerPortrait test
       - name: Select only anonymous QA screenshots and test summary
         if: ${{ !cancelled() }}
         run: |

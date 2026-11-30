@@ -249,8 +249,17 @@ final class SplashLensRoundTripUITests: XCTestCase {
             XCTAssertEqual(s.value as? String,want)
         }
         let hit=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'E05' AND label CONTAINS[c] 'flue' AND label CONTAINS[c] 'temperature'")).firstMatch
+        let keyboard=app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists, "Expected native keyboard after typing E05")
+        let done=app.toolbars.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout:8) && done.isHittable,"Keyboard Done is not reachable")
+        done.tap()
+        let hidden=NSPredicate { _,_ in !keyboard.exists }
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:hidden,object:nil)],timeout:8),.completed)
+        XCTAssertEqual(s.value as? String,"E05")
         tapVisible(hit)
         XCTAssertTrue(hit.isHittable)
+        XCTAssertTrue(app.buttons["Text it"].firstMatch.waitForExistence(timeout:8),"Expected expanded result actions")
         XCTAssertFalse(app.keyboards.firstMatch.exists,"Do not use a keyboard-obscured result for the listing")
         capture("equipment-code-answer-portrait")
     }
