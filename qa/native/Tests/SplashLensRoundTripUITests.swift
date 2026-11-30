@@ -28,6 +28,7 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     private func tapVisible(_ element: XCUIElement, timeout: TimeInterval = 12,
                             file: StaticString = #filePath, line: UInt = #line) {
+        dismissVoluntarySurvey()
         let exists = element.waitForExistence(timeout: timeout)
         if !exists { captureFailure() }
         XCTAssertTrue(exists, "Expected control missing", file: file, line: line)
@@ -46,6 +47,12 @@ final class SplashLensRoundTripUITests: XCTestCase {
         element.tap()
     }
 
+    private func dismissVoluntarySurvey() {
+        let q = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "What slowed you down today?")).firstMatch
+        let later = app.buttons["Not Now"].firstMatch
+        if q.exists && later.exists && later.isHittable { later.tap() }
+    }
+
     private func enterTools() {
         // On repeat launches the last field tab may be Scan. A real consent sheet
         // covers the navigation; swiping the obscured nav isn't a user action.
@@ -53,6 +60,7 @@ final class SplashLensRoundTripUITests: XCTestCase {
         let decline = app.buttons["Use photo or lookup"].firstMatch
         let deadline = Date().addingTimeInterval(35)
         repeat {
+            dismissVoluntarySurvey()
             if decline.exists && decline.isHittable { decline.tap() }
             if nav.exists && nav.isHittable { nav.tap() }
             let intro = app.staticTexts["Pick what is in front of you."].firstMatch
@@ -69,6 +77,7 @@ final class SplashLensRoundTripUITests: XCTestCase {
         let gallery = app.buttons["Pick Gallery"].firstMatch
         let deadline = Date().addingTimeInterval(20)
         repeat {
+            dismissVoluntarySurvey()
             if decline.exists && decline.isHittable { decline.tap() }
             if gallery.exists && gallery.isHittable && (!decline.exists || !decline.isHittable) { return }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))

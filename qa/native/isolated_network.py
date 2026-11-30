@@ -21,7 +21,7 @@ def run(*a,timeout=75,**kw):
     return sp.run(list(map(str,a)),check=True,timeout=timeout,**kw)
 def capture(*a,**kw):return run(*a,stdout=sp.PIPE,**kw).stdout
 def sim(*a,**kw):return run("xcrun","simctl",*a,**kw)
-def boot(d):sim("boot",d);sim("bootstatus",d,"-b",timeout=200)
+def boot(d):sim("boot",d,timeout=75);sim("bootstatus",d,"-b",timeout=300)
 def dialog(name,device):
     return ["xcodebuild","-project",project,"-scheme","Acceptance","-destination","id="+device,
             "-derivedDataPath",str(tmp/"extra"),"-parallel-testing-enabled","NO","-resultBundlePath",str(tmp/(name+".xcresult")),
@@ -64,14 +64,15 @@ def outage():
 
 def main():
     all_results={}
-    # Only a synthetic/public icon is added to the freshly created device; no camera.
-    sim("addmedia",warm,"ios/Assets.xcassets/AppIcon.appiconset/Icon-20@2x.png")
-    gallery="testOnePublicPhotoSelectedLocally";all_results[gallery]=test(gallery,warm)
+    def record(): (safe/"case-results.json").write_text(json.dumps(all_results,indent=2)+"\n")
+    # A Photos daemon timeout must not suppress the independent networking proof.
     seed="testWarmPublicManualAssets";all_results[seed]=test(seed,warm)
+    record()
     sim("shutdown",warm)
     with outage() as restore:
         boot(warm)
         warmtest="testWarmOfflineManualLookup";all_results[warmtest]=test(warmtest,warm)
+        record()
         sim("shutdown",warm)
         boot(cold);sim("install",cold,app)
         coldtest="testColdOfflineThenOnlineRetry"
@@ -96,8 +97,20 @@ def main():
             all_results[coldtest]=p.wait(timeout=100)==0
         finally:
             if p.poll() is None:p.terminate();p.wait(timeout=15)
+    record()
+    gallery="testOnePublicPhotoSelectedLocally"
+    try:
+        # Initialize Photos on this job's cold throwaway device and permit it
+        # to finish first-run setup. No Apple ID, sync, or app permission grant.
+        sim("launch",cold,"com.apple.mobileslideshow",timeout=40)
+        sim("addmedia",cold,str(pathlib.Path("ios/Assets.xcassets/AppIcon.appiconset/Icon-20@2x.png").resolve(strict=True)),timeout=150)
+        all_results["fixtureImported"]=True;record()
+        all_results[gallery]=test(gallery,cold)
+    except (sp.CalledProcessError,sp.TimeoutExpired) as e:
+        all_results["fixtureImported"]=False; all_results[gallery]=False
+        print("Synthetic fixture not ready:",type(e).__name__,flush=True)
     print(json.dumps(all_results))
-    (safe/"case-results.json").write_text(json.dumps(all_results,indent=2)+"\n")
+    record()
     require(all(all_results.values()),"one or more actual candidate checks failed")
 
 if __name__=="__main__":main()
