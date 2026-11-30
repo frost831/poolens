@@ -1,0 +1,58 @@
+name: PR102 unsigned iPhone simulator
+on:
+  push:
+    branches: [qa/splashlens-pr102-simulator-20261130]
+    paths: ['qa/native/**', '.github/workflows/pr102-simulator-proof.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      NATIVE_SHA: 7bc37fd65e4bfc0b9584ae616a3e79cc6670afec
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify reviewed inputs and unsigned simulator toolchain
+        run: |
+          set -euo pipefail
+          git diff --exit-code "$NATIVE_SHA" HEAD -- ios SplashLens.xcodeproj project.yml
+          test "$(git rev-parse "$NATIVE_SHA:ios")" = "$(git rev-parse HEAD:ios)"
+          xcodebuild -version
+          xcrun --sdk iphonesimulator --show-sdk-version
+          xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
+          phone=$(jq -er '[.devices|to_entries[]|select(.key=="com.apple.CoreSimulator.SimRuntime.iOS-26-4")|.value[]|select(.isAvailable and .name=="iPhone 17")|.udid][0] // empty' "$RUNNER_TEMP/devices.json")
+          echo "PHONE=$phone" >> "$GITHUB_ENV"
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+      - name: Build and install actual app (simulator only)
+        run: |
+          set -euo pipefail
+          xcodebuild -project SplashLens.xcodeproj -scheme SplashLens -configuration Debug -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/SplashLens.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.splashlens.app
+          xcrun simctl install "$PHONE" "$app"
+      - name: Exercise real wrapper, not a replacement web fixture
+        run: |
+          set -euo pipefail
+          xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO test
+      - name: Select only anonymous QA screenshots and test summary
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          [[ -d "$RUNNER_TEMP/ui.xcresult" ]] || exit 0
+          mkdir -p "$RUNNER_TEMP/public-qa"
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/ui.xcresult" > "$RUNNER_TEMP/public-qa/summary.json"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ui.xcresult" --output-path "$RUNNER_TEMP/attachments"
+          python3 qa/native/select_evidence.py "$RUNNER_TEMP/attachments" "$RUNNER_TEMP/public-qa"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: pr102-public-simulator-evidence
+          path: ${{ runner.temp }}/public-qa/
+          retention-days: 1
+          if-no-files-found: ignore
