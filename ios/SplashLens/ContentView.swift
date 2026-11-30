@@ -3,14 +3,31 @@ import WebKit
 import PhotosUI
 
 struct ContentView: View {
+    @State private var loadNotice: String?
+    @State private var retry = 0
+
     var body: some View {
-        SplashLensWebView()
+        SplashLensWebView(retry: retry) { loadNotice = $0 }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let loadNotice {
+                    HStack {
+                        Text(loadNotice).font(.callout)
+                        Spacer()
+                        Button("Try again") { retry += 1 }
+                            .frame(minWidth: 60, minHeight: 44)
+                    }
+                    .padding(.horizontal)
+                    .background(.regularMaterial)
+                }
+            }
             .ignoresSafeArea(edges: .bottom)
             .background(Color(red: 0.02, green: 0.07, blue: 0.09))
     }
 }
 
 struct SplashLensWebView: UIViewRepresentable {
+    let retry: Int
+    let notify: (String?) -> Void
     private let storeURL = URL(string: "https://app.splashlens.com/?store=ios")!
     private static let nativeBridgeScript = """
     (function () {
@@ -67,11 +84,16 @@ struct SplashLensWebView: UIViewRepresentable {
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.isOpaque = false
         webView.backgroundColor = UIColor(red: 0.02, green: 0.07, blue: 0.09, alpha: 1)
-        webView.load(URLRequest(url: storeURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30))
+        context.coordinator.loadOnline(webView)
         return webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if context.coordinator.lastRetry != retry {
+            context.coordinator.lastRetry = retry
+            context.coordinator.loadOnline(webView)
+        }
+    }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: "splashlensNativeGallery")
@@ -80,7 +102,7 @@ struct SplashLensWebView: UIViewRepresentable {
     }
 
     func makeCoordinator() -> Coordinator {
-        Coordinator(storeURL: storeURL)
+        Coordinator(storeURL: storeURL, notify: notify)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, PHPickerViewControllerDelegate {
@@ -88,9 +110,52 @@ struct SplashLensWebView: UIViewRepresentable {
         private let storeURL: URL
         private weak var webView: WKWebView?
         private var galleryRequestId: String?
+        var lastRetry = 0
+        private let notify: (String?) -> Void
+        private var rootNavigation: WKNavigation?
+        private var cachedAttempt = false
 
-        init(storeURL: URL) {
+        init(storeURL: URL, notify: @escaping (String?) -> Void) {
             self.storeURL = storeURL
+            self.notify = notify
+        }
+
+        func loadOnline(_ view: WKWebView) {
+            cachedAttempt = false
+            rootNavigation = view.load(URLRequest(url: storeURL, cachePolicy: .useProtocolCachePolicy, timeoutInterval: 15))
+        }
+
+        func webView(_ view: WKWebView, didFinish navigation: WKNavigation!) {
+            guard let root = rootNavigation, root === navigation else { return }
+            notify(cachedAttempt ? "Using a saved copy of Field Tools." : nil)
+            rootNavigation = nil
+        }
+
+        private func failed(_ view: WKWebView, _ navigation: WKNavigation?, _ error: Error) {
+            guard let root = rootNavigation, root === navigation else { return }
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+            // Never use a cached response for a TLS, authentication or redirected URL failure.
+            let address = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+            let offline = ns.domain == NSURLErrorDomain && [
+                NSURLErrorNotConnectedToInternet, NSURLErrorTimedOut, NSURLErrorNetworkConnectionLost,
+                NSURLErrorCannotConnectToHost, NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed
+            ].contains(ns.code)
+            if !cachedAttempt && offline && address == storeURL {
+                cachedAttempt = true
+                rootNavigation = view.load(URLRequest(url: storeURL, cachePolicy: .returnCacheDataDontLoad, timeoutInterval: 10))
+            } else {
+                rootNavigation = nil
+                notify("Field Tools could not open. Check your connection and try again.")
+            }
+        }
+
+        func webView(_ view: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            failed(view, navigation, error)
+        }
+
+        func webView(_ view: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            failed(view, navigation, error)
         }
 
         func attach(_ webView: WKWebView) {
@@ -121,7 +186,7 @@ struct SplashLensWebView: UIViewRepresentable {
         }
 
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-            webView.load(URLRequest(url: storeURL, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 30))
+            loadOnline(webView)
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
