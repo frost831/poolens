@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 2
+          fetch-depth: 0
           persist-credentials: false
       - name: Verify reviewed inputs and unsigned simulator toolchain
         run: |
@@ -36,6 +36,8 @@ jobs:
           app="$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/SplashLens.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.splashlens.app
           xcrun simctl install "$PHONE" "$app"
+          # Deny only the clean simulator's camera. No device or account is involved.
+          xcrun simctl privacy "$PHONE" revoke camera com.splashlens.app
       - name: Exercise real wrapper, not a replacement web fixture
         run: |
           set -euo pipefail

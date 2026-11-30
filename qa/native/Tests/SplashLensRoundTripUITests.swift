@@ -21,11 +21,28 @@ final class SplashLensRoundTripUITests: XCTestCase {
         add(shot)
     }
 
+    private func tapVisible(_ element: XCUIElement, timeout: TimeInterval = 12,
+                            file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(element.waitForExistence(timeout: timeout), "Expected control missing", file: file, line: line)
+        if !element.isHittable {
+            for _ in 0..<4 {
+                app.webViews.firstMatch.swipeUp()
+                if element.isHittable { break }
+            }
+        }
+        XCTAssertTrue(element.isHittable, "Control not reachable", file: file, line: line)
+        element.tap()
+    }
+
     private func enterTools() {
-        let landing = app.buttons["Open Field Tools"].firstMatch
-        if landing.waitForExistence(timeout: 10), landing.isHittable { landing.tap() }
-        let english = app.buttons["English"].firstMatch
-        if english.waitForExistence(timeout: 3), english.isHittable { english.tap() }
+        // The installed store shell opens on Counter, not the marketing page.
+        XCTAssertTrue(app.buttons["Errors"].firstMatch.waitForExistence(timeout: 30))
+    }
+
+    private func assertStoreControls() {
+        let p = NSPredicate(format: "label MATCHES[c] %@", ".*(checkout|subscribe now|buy now|start paid plan|restore purchases).*")
+        let paid = app.buttons.matching(p).allElementsBoundByIndex + app.links.matching(p).allElementsBoundByIndex
+        XCTAssertFalse(paid.contains(where: { $0.isHittable }), "Unexpected purchase/restore action in the Free Core shell")
     }
 
     private func rotate(_ dir: UIDeviceOrientation, _ name: String, landscape: Bool) {
@@ -36,6 +53,11 @@ final class SplashLensRoundTripUITests: XCTestCase {
         }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: stable, object: nil)], timeout: 12), .completed)
         XCTAssertTrue(app.webViews.firstMatch.exists)
+        let nav = app.buttons["Errors"].firstMatch
+        if !name.hasPrefix("keyboard") && !name.hasPrefix("account") {
+            XCTAssertTrue(nav.isHittable)
+            XCTAssertTrue(app.windows.firstMatch.frame.contains(nav.frame), "Bottom navigation clipped by screen edge")
+        }
         capture(name)
     }
 
@@ -51,17 +73,63 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     func testPublicEquipmentSearchRetainsDraftThroughRotation() {
         enterTools()
-        let search = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "Search equipment codes, symptoms, and brands")).firstMatch
+        tapVisible(app.buttons["Errors"].firstMatch)
+        let search = app.searchFields["Search equipment codes, symptoms, and brands"].firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 15), "Public equipment search not available")
         if !search.isHittable { app.swipeUp() }
         XCTAssertTrue(search.isHittable)
         search.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        search.typeText("QA17")
+        search.typeText("E05")
         rotate(.landscapeLeft, "keyboard-left", landscape: true)
-        XCTAssertEqual(search.value as? String,"QA17")
+        XCTAssertEqual(search.value as? String,"E05")
         XCTAssertTrue(search.isHittable)
         rotate(.portrait, "keyboard-return", landscape: false)
-        XCTAssertEqual(search.value as? String,"QA17")
+        XCTAssertEqual(search.value as? String,"E05")
+        let done = app.buttons["Done"].firstMatch
+        if done.exists && done.isHittable { done.tap() }
+        let result = app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'E05' AND label CONTAINS[c] 'flue' AND label CONTAINS[c] 'temperature'")).firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 12))
+        assertStoreControls()
+    }
+
+    func testAccountKeepsUnsentDraft() {
+        enterTools()
+        tapVisible(app.buttons["Scan"].firstMatch)
+        tapVisible(app.buttons.matching(NSPredicate(format: "label ==[c] 'account'")).firstMatch)
+        tapVisible(app.buttons["Verify email"].firstMatch)
+        let email = app.textFields.matching(NSPredicate(format:"label CONTAINS[c] 'Work email' OR placeholderValue == 'you@company.com'")).firstMatch
+        tapVisible(email)
+        email.typeText("qa@example.invalid")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        rotate(.landscapeRight, "account-right-draft", landscape: true)
+        XCTAssertEqual(email.value as? String, "qa@example.invalid")
+        rotate(.portrait, "account-return-draft", landscape: false)
+        XCTAssertEqual(email.value as? String, "qa@example.invalid")
+        // Never submit a form or trigger an email.
+        let done = app.buttons["Done"].firstMatch
+        if done.exists && done.isHittable { done.tap() }
+        tapVisible(app.buttons["Not now"].firstMatch)
+        assertStoreControls()
+    }
+
+    func testGalleryCancelAndManualRecovery() {
+        enterTools()
+        tapVisible(app.buttons["Scan"].firstMatch)
+        let start = app.buttons["Continue to camera"].firstMatch
+        if start.waitForExistence(timeout: 3) && start.isHittable { start.tap() }
+        let picker = app.buttons["Pick Gallery"].firstMatch
+        tapVisible(picker)
+        let cancel = app.buttons["Cancel"].firstMatch
+        XCTAssertTrue(cancel.waitForExistence(timeout: 10), "Native gallery did not open")
+        capture("gallery-picker")
+        cancel.tap()
+        tapVisible(app.buttons["Code Lookup"].firstMatch)
+        let field = app.textFields.matching(NSPredicate(format:"placeholderValue == 'Type a model number or equipment code'")).firstMatch
+        tapVisible(field)
+        field.typeText("E05")
+        XCTAssertEqual(field.value as? String, "E05")
+        capture("gallery-manual-recovery")
+        assertStoreControls()
     }
 }
