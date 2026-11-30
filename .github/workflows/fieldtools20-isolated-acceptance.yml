@@ -9,42 +9,43 @@ jobs:
   separate-simulators:
     runs-on: macos-26
     timeout-minutes: 48
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [cold, gallery]
     env:
+      CASE: ${{ matrix.case }}
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Pin actual native sources and create two isolated devices
+      - name: Pin actual native sources and create a fresh case-specific device
         shell: bash
         run: |
           set -eu -o pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          git diff --exit-code 5bb949da551f9d693904453cd836f358d6a9784f HEAD -- ios SplashLens.xcodeproj project.yml
+          git diff --exit-code df26c0751f1ce9b934d2fa8cca8e2e8573f9cde7 HEAD -- ios SplashLens.xcodeproj project.yml
           mkdir -m 700 "$RUNNER_TEMP/public-proof"
           python3 qa/native/hosted_inputs.py > "$RUNNER_TEMP/public-proof/hosted-inputs.json"
           runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-4
           type=com.apple.CoreSimulator.SimDeviceType.iPhone-17
-          warm=$(xcrun simctl create FieldTools-Warm "$type" "$runtime")
-          cold=$(xcrun simctl create FieldTools-Cold "$type" "$runtime")
-          test "$warm" != "$cold"
-          echo "WARM=$warm" >> "$GITHUB_ENV"
+          cold=$(xcrun simctl create "FieldTools-$CASE" "$type" "$runtime")
           echo "COLD=$cold" >> "$GITHUB_ENV"
-          xcrun simctl boot "$warm"
-          xcrun simctl bootstatus "$warm" -b
+          xcrun simctl boot "$cold"
+          xcrun simctl bootstatus "$cold" -b
       - name: Compile, install and verify candidate plus independent XCTest driver
         run: |
           set -eu -o pipefail
-          xcodebuild -project SplashLens.xcodeproj -scheme SplashLens -configuration Debug -destination "id=$WARM" -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO build
+          xcodebuild -project SplashLens.xcodeproj -scheme SplashLens -configuration Debug -destination "id=$COLD" -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO build
           app="$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/SplashLens.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.splashlens.app
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 1.0.12
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 20
-          xcrun simctl install "$WARM" "$app"
-          xcrun simctl privacy "$WARM" revoke camera com.splashlens.app
-          xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$WARM" -derivedDataPath "$RUNNER_TEMP/extra" CODE_SIGNING_ALLOWED=NO build-for-testing
-      - name: Prove the pending cold failure and same-screen retry; then select one public photo
+          test -f "$app/PrivacyInfo.xcprivacy"
+          xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$COLD" -derivedDataPath "$RUNNER_TEMP/extra" CODE_SIGNING_ALLOWED=NO build-for-testing
+      - name: Run only the isolated case for this device
         run: python3 qa/native/isolated_network.py
       - name: Extract only named anonymous attachments
         if: ${{ !cancelled() }}
@@ -60,7 +61,7 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: ${{ !cancelled() }}
         with:
-          name: fieldtools20-anonymous-offline-gallery-evidence
+          name: fieldtools20-anonymous-${{ matrix.case }}-evidence
           path: ${{ runner.temp }}/public-proof
           retention-days: 1
           if-no-files-found: warn

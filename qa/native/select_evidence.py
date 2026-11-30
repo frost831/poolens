@@ -9,6 +9,7 @@ names = {"portrait", "landscape-left", "landscape-right", "portrait-return", "ke
 manifest = json.loads((src / "manifest.json").read_text())
 names.update(["scanner-without-camera", "equipment-code-result"])
 names.update(["one-photo-local-result", "warm-offline-code-answer", "cold-offline-retry", "cold-online-recovered"])
+names.update(["cold-missing-retry","gallery-fixture-result-missing","gallery-synthetic-picker"])
 for case in manifest:
     for item in case.get("attachments", []):
         name = item.get("suggestedHumanReadableName", "")

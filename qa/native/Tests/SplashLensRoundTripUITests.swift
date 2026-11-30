@@ -231,13 +231,16 @@ final class SplashLensRoundTripUITests: XCTestCase {
         tapVisible(app.buttons["Pick Gallery"].firstMatch)
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 12))
         // The isolated photo library contains only the public app-icon fixture.
+        capture("gallery-synthetic-picker")
         let item = app.collectionViews.cells.firstMatch
         tapVisible(item)
         let add = app.buttons["Add"].firstMatch
         if add.exists && add.isHittable { add.tap() }
         // Deliberately use the tiny icon: the hosted image preflight must identify
         // its low resolution after the native bridge decodes it. No inference call.
-        XCTAssertTrue(app.staticTexts["Move closer"].firstMatch.waitForExistence(timeout:20),
+        let decoded=app.staticTexts["Move closer"].firstMatch.waitForExistence(timeout:20)
+        if !decoded { capture("gallery-fixture-result-missing") }
+        XCTAssertTrue(decoded,
                       "Expected the actual low-resolution image result; picker dismissal alone is insufficient")
         XCTAssertTrue(app.buttons["Choose another photo"].firstMatch.exists)
         capture("one-photo-local-result")
@@ -298,7 +301,21 @@ final class SplashLensRoundTripUITests: XCTestCase {
     func testColdOfflineThenOnlineRetry() {
         originProbe(reachable:false)
         let retry=app.buttons["Try again"].firstMatch
-        XCTAssertTrue(retry.waitForExistence(timeout:45))
+        let visible=retry.waitForExistence(timeout:45)
+        if !visible || !retry.isHittable {
+            // Before the assertion, on a clean anonymous simulator only.
+            capture("cold-missing-retry")
+            let web=app.webViews.firstMatch
+            print("cold-state appForeground=\(app.state == .runningForeground) web=\(web.exists) webButtons=\(web.buttons.count) webTexts=\(web.staticTexts.count)")
+            for label in ["Counter mode","Errors","Try again","Pick Gallery","Continue to camera"] {
+                let c=app.buttons[label].firstMatch
+                print("cold-public-button \(label): exists=\(c.exists) hittable=\(c.exists && c.isHittable)")
+            }
+            for label in ["Using a saved copy of Field Tools.","Field Tools could not open. Check your connection and try again."] {
+                print("cold-public-notice \(label): exists=\(app.staticTexts[label].firstMatch.exists)")
+            }
+        }
+        XCTAssertTrue(visible,"Never-launched candidate did not expose native retry with the origin blocked")
         XCTAssertTrue(retry.isHittable)
         XCTAssertFalse(app.buttons["Errors"].firstMatch.exists, "Unexpected cached shell on never-launched simulator")
         capture("cold-offline-retry")

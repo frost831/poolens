@@ -14,8 +14,9 @@ safe.mkdir(mode=0o700,exist_ok=True)
 host="app.splashlens.com"
 project="qa/native/Acceptance.xcodeproj"
 app=tmp/"app/Build/Products/Debug-iphonesimulator/SplashLens.app"
-warm=os.environ["WARM"];cold=os.environ["COLD"]
-require(warm!=cold,"need physically separate simulator data stores")
+cold=os.environ["COLD"]
+case=os.environ["CASE"]
+require(case in ("cold","gallery"),"unknown acceptance case")
 
 def run(*a,timeout=75,**kw):
     return sp.run(list(map(str,a)),check=True,timeout=timeout,**kw)
@@ -85,11 +86,17 @@ def main():
     def record(): (safe/"case-results.json").write_text(json.dumps(all_results,indent=2)+"\n")
     # The online seed and real blocked-origin warm lookup already passed in
     # 46483855375. Do not repeat those cases or use their cached data here.
-    sim("shutdown",warm)
-    # Boot and install while online. Never launch the actual cold app until
-    # the blocked-origin witness; installing it does not seed its WebKit data.
-    boot(cold)
+    # Separate hosts, one newly created device each. Installed, never launched.
     checked_install(cold,app,"com.splashlens.app")
+    if case=="gallery":
+        from seed_fixture import seed
+        all_results["fixtureImported"]=False;record()
+        seed(cold,tmp,checked_install)
+        all_results["fixtureImported"]=True;record()
+        gallery="testOnePublicPhotoSelectedLocally"
+        all_results[gallery]=test(gallery,cold);record()
+        require(all_results[gallery],"real picker selection/local decoded result not proven")
+        return
     runner_id="com.splashlens.qa.simulation.xctrunner"
     matches=[p.parent for p in (tmp/"extra/Build/Products").glob("Debug-iphonesimulator/*-Runner.app/Info.plist")
              if plistlib.loads(p.read_bytes()).get("CFBundleIdentifier")==runner_id]
@@ -126,19 +133,20 @@ def main():
         finally:
             if p.poll() is None:p.terminate();p.wait(timeout=15)
     record()
-    gallery="testOnePublicPhotoSelectedLocally"
-    try:
-        # Initialize Photos on this job's cold throwaway device and permit it
-        # to finish first-run setup. No Apple ID, sync, or app permission grant.
-        sim("launch",cold,"com.apple.mobileslideshow",timeout=40)
-        sim("addmedia",cold,str(pathlib.Path("ios/Assets.xcassets/AppIcon.appiconset/Icon-20@2x.png").resolve(strict=True)),timeout=150)
-        all_results["fixtureImported"]=True;record()
-        all_results[gallery]=test(gallery,cold)
-    except (sp.CalledProcessError,sp.TimeoutExpired) as e:
-        all_results["fixtureImported"]=False; all_results[gallery]=False
-        print("Synthetic fixture not ready:",type(e).__name__,flush=True)
-    print(json.dumps(all_results))
-    record()
+    if not all_results[coldtest]:
+        # Supplement the named anonymous screenshot. No raw OS log is retained
+        # or printed. A missing log entry is not proof of a missing callback.
+        events=("didFailProvisionalLoad","didFailLoad","didFinishLoad","didCommitLoad")
+        pred='subsystem BEGINSWITH "com.apple.WebKit" AND ('+' OR '.join(
+            'eventMessage CONTAINS[c] "'+s+'"' for s in events)+')'
+        try:
+            raw=capture("xcrun","simctl","spawn",cold,"log","show","--style","compact",
+                        "--last","6m","--info","--predicate",pred,timeout=35).decode(errors="replace")
+            safe_counts={s:sum(s.lower() in line.lower() for line in raw.splitlines()
+                               if "Filtering the log" not in line) for s in events}
+            (safe/"cold-webkit-counts.json").write_text(json.dumps(safe_counts)+"\n")
+        except (sp.SubprocessError,OSError):
+            print("Optional sanitized WebKit counts unavailable",flush=True)
     require(all(all_results.values()),"one or more actual candidate checks failed")
 
 if __name__=="__main__":main()
