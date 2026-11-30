@@ -1,67 +1,5 @@
 import XCTest
 
-    private func dismissOptionalFieldFeedback() {
-        // Only the named voluntary tester survey. Never send feedback or touch
-        // the account sheet's similarly named cancel button.
-        let close = app.buttons["Close feedback"].firstMatch
-        guard close.exists else { return }
-        if !close.isHittable {
-            let done=app.toolbars.buttons["Done"].firstMatch
-            if app.keyboards.firstMatch.exists && done.exists && done.isHittable { done.tap() }
-            if !close.isHittable { app.webViews.firstMatch.swipeDown() }
-        }
-        if close.isHittable { close.tap() }
-        else {
-            let later=app.buttons["Not Now"].firstMatch
-            if !later.isHittable { app.webViews.firstMatch.swipeUp() }
-            XCTAssertTrue(later.isHittable,"Named feedback dialog has no reachable dismiss action")
-            later.tap()
-        }
-        let gone=NSPredicate { _,_ in !close.exists }
-        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:gone,object:nil)],timeout:5),.completed)
-    }
-
-    private func enterTools() {
-        // On repeat launches the last field tab may be Scan. A real consent sheet
-        // covers the navigation; swiping the obscured nav isn't a user action.
-        let nav = app.buttons["Counter mode"].firstMatch
-        let decline = app.buttons["Use photo or lookup"].firstMatch
-        let deadline = Date().addingTimeInterval(35)
-        var requestedCounter=false
-        repeat {
-            dismissOptionalFieldFeedback()
-            if decline.exists && decline.isHittable { decline.tap() }
-            let intro = app.staticTexts["Pick what is in front of you."].firstMatch
-            if intro.exists && nav.exists && nav.isHittable && app.windows.firstMatch.frame.intersects(intro.frame) { return }
-            if !requestedCounter && !app.keyboards.firstMatch.exists && nav.exists && nav.isHittable {
-                nav.tap()
-                requestedCounter=true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        } while Date() < deadline
-        captureFailure()
-        XCTFail("Could not reach Counter by navigating the real startup UI")
-    }
-
-    private func openScannerWithoutCamera() {
-        // Use the actual Counter PartSnap card. This explicitly chooses parts,
-        // unlike Scan which may reopen the user's previous Lookup sub-tab.
-        let card=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'PartSnap' AND label CONTAINS[c] 'model number'")).firstMatch
-        let normal=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'Part' AND label CONTAINS[c] 'Open PartSnap'")).firstMatch
-        tapVisible(card.exists && card.isHittable ? card : normal)
-        let decline = app.buttons["Use photo or lookup"].firstMatch
-        let gallery = app.buttons["Pick Gallery"].firstMatch
-        let deadline = Date().addingTimeInterval(20)
-        repeat {
-            dismissOptionalFieldFeedback()
-            if decline.exists && decline.isHittable { decline.tap() }
-            if gallery.exists && gallery.isHittable && (!decline.exists || !decline.isHittable) { return }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        } while Date() < deadline
-        captureFailure()
-        XCTFail("Scanner did not reach a visible no-camera recovery choice")
-    }
-
 final class SplashLensRoundTripUITests: XCTestCase {
     let app = XCUIApplication(bundleIdentifier: "com.splashlens.app")
 
@@ -110,9 +48,24 @@ final class SplashLensRoundTripUITests: XCTestCase {
     }
 
     private func dismissVoluntarySurvey() {
-        let q = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "What slowed you down today?")).firstMatch
-        let later = app.buttons["Not Now"].firstMatch
-        if q.exists && later.exists && later.isHittable { later.tap() }
+        // Only the named voluntary tester survey. Never send feedback or touch
+        // the account sheet's similarly named cancel button.
+        let close = app.buttons["Close feedback"].firstMatch
+        guard close.exists else { return }
+        if !close.isHittable {
+            let done=app.toolbars.buttons["Done"].firstMatch
+            if app.keyboards.firstMatch.exists && done.exists && done.isHittable { done.tap() }
+            if !close.isHittable { app.webViews.firstMatch.swipeDown() }
+        }
+        if close.isHittable { close.tap() }
+        else {
+            let later=app.buttons["Not Now"].firstMatch
+            if !later.isHittable { app.webViews.firstMatch.swipeUp() }
+            XCTAssertTrue(later.isHittable,"Named feedback dialog has no reachable dismiss action")
+            later.tap()
+        }
+        let gone=NSPredicate { _,_ in !close.exists }
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:gone,object:nil)],timeout:5),.completed)
     }
 
     private func enterTools() {
@@ -121,12 +74,16 @@ final class SplashLensRoundTripUITests: XCTestCase {
         let nav = app.buttons["Counter mode"].firstMatch
         let decline = app.buttons["Use photo or lookup"].firstMatch
         let deadline = Date().addingTimeInterval(35)
+        var requestedCounter=false
         repeat {
             dismissVoluntarySurvey()
             if decline.exists && decline.isHittable { decline.tap() }
-            if nav.exists && nav.isHittable { nav.tap() }
             let intro = app.staticTexts["Pick what is in front of you."].firstMatch
             if intro.exists && nav.exists && nav.isHittable && app.windows.firstMatch.frame.intersects(intro.frame) { return }
+            if !requestedCounter && !app.keyboards.firstMatch.exists && nav.exists && nav.isHittable {
+                nav.tap()
+                requestedCounter=true
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         } while Date() < deadline
         captureFailure()
@@ -134,7 +91,11 @@ final class SplashLensRoundTripUITests: XCTestCase {
     }
 
     private func openScannerWithoutCamera() {
-        tapVisible(app.buttons["Scan"].firstMatch)
+        // Use the actual Counter PartSnap card. This explicitly chooses parts,
+        // unlike Scan which may reopen the user's previous Lookup sub-tab.
+        let card=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'PartSnap' AND label CONTAINS[c] 'model number'")).firstMatch
+        let normal=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'Part' AND label CONTAINS[c] 'Open PartSnap'")).firstMatch
+        tapVisible(card.exists && card.isHittable ? card : normal)
         let decline = app.buttons["Use photo or lookup"].firstMatch
         let gallery = app.buttons["Pick Gallery"].firstMatch
         let deadline = Date().addingTimeInterval(20)
