@@ -1,9 +1,9 @@
 """Record public hosted shell inputs separately from the compiled iOS source."""
 import hashlib
 import json
+import re
 import subprocess
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
 
 ORIGIN = "https://app.splashlens.com"
 
@@ -18,7 +18,7 @@ class Scripts(HTMLParser):
         self.app = []
     def handle_starttag(self, tag, attrs):
         src = dict(attrs).get("src") or ""
-        if tag == "script" and src.startswith("/js/app.js?") and urlsplit(src).path == "/js/app.js":
+        if tag == "script" and re.fullmatch(r"/js/app\.js\?v=[A-Za-z0-9._-]{1,80}", src):
             self.app.append(src)
 
 html = fetch("/?store=ios")
