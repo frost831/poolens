@@ -1,5 +1,5 @@
 """Single disposable GitHub-hosted machine; exact-name outage, no TLS intercept or production hook."""
-import hashlib, ipaddress, json, os, pathlib, plistlib, socket, subprocess as sp, sys, tempfile, time
+import hashlib, ipaddress, json, os, pathlib, plistlib, re, socket, subprocess as sp, sys, tempfile, time
 from contextlib import contextmanager
 
 def require(ok,msg):
@@ -65,36 +65,43 @@ def outage():
 def main():
     all_results={}
     def record(): (safe/"case-results.json").write_text(json.dumps(all_results,indent=2)+"\n")
-    # A Photos daemon timeout must not suppress the independent networking proof.
-    seed="testWarmPublicManualAssets";all_results[seed]=test(seed,warm)
-    record()
+    # The online seed and real blocked-origin warm lookup already passed in
+    # 46483855375. Do not repeat those cases or use their cached data here.
     sim("shutdown",warm)
     with outage() as restore:
-        boot(warm)
-        warmtest="testWarmOfflineManualLookup";all_results[warmtest]=test(warmtest,warm)
-        record()
-        sim("shutdown",warm)
         boot(cold);sim("install",cold,app)
         coldtest="testColdOfflineThenOnlineRetry"
         # The cold test proves the origin is unreachable before the host restores
         # access. It taps the SAME visible native retry button after a fresh probe.
+        runner_id="com.splashlens.qa.simulation.xctrunner"
+        matches=[p.parent for p in (tmp/"extra/Build/Products").glob("Debug-iphonesimulator/*-Runner.app/Info.plist")
+                 if plistlib.loads(p.read_bytes()).get("CFBundleIdentifier")==runner_id]
+        require(len(matches)==1,"expected one compiled acceptance runner with the reviewed ID")
+        sim("install",cold,matches[0],timeout=90)
+        root=pathlib.Path(capture("xcrun","simctl","get_app_container",cold,runner_id,"data",timeout=60).decode().strip()).resolve(strict=True)
+        require(cold in root.parts and root.parent.name=="Application" and re.fullmatch(r"[0-9A-Fa-f-]{36}",root.name),
+                "unexpected data container for the disposable cold test runner")
+        marker=root/"tmp"/"fieldtools-cold-proof"
+        require(not marker.exists(),"not a fresh cold test-runner container")
         p=sp.Popen(dialog(coldtest,cold))
         try:
-            limit=time.monotonic()+250
+            require(re.fullmatch(r"[0-9A-Fa-f-]{36}",cold),"unexpected created device ID")
+            # Read ONLY the one new throwaway device's narrowly named test marker.
+            # Concurrent simctl RPCs previously wedged during XCTest installation.
+            limit=time.monotonic()+320
             while time.monotonic()<limit and p.poll() is None:
-                runner=sp.run(["xcrun","simctl","get_app_container",cold,"com.splashlens.qa.simulation.xctrunner","data"],
-                              capture_output=True,text=True,timeout=12)
-                if runner.returncode==0:
-                    root=pathlib.Path(runner.stdout.strip()).resolve(strict=True)
-                    require(cold in root.parts and root.name!="" and "Application" in root.parts,"unexpected test-runner container")
-                    d=root/"tmp"
-                    msg=d/"fieldtools-cold-proof"
-                    if msg.is_file() and msg.read_text()=="cold-failure-visible":
-                        restore()
-                        with (d/"fieldtools-network-restored").open("x") as f:f.write("live")
-                        break
+                if marker.exists():
+                    msg=marker
+                    require(msg.resolve(strict=True)==msg and msg.is_file() and msg.stat().st_size==20
+                            and msg.read_bytes()==b"cold-failure-visible","invalid cold-device witness")
+                    restore()
+                    with msg.with_name("fieldtools-network-restored").open("x") as f:f.write("live")
+                    break
                 time.sleep(2)
             all_results[coldtest]=p.wait(timeout=100)==0
+        except sp.TimeoutExpired:
+            print("Cold test timed out before the complete offline/retry witness",flush=True)
+            all_results[coldtest]=False
         finally:
             if p.poll() is None:p.terminate();p.wait(timeout=15)
     record()

@@ -44,7 +44,7 @@ jobs:
           xcrun simctl install "$WARM" "$app"
           xcrun simctl privacy "$WARM" revoke camera com.splashlens.app
           xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$WARM" -derivedDataPath "$RUNNER_TEMP/extra" CODE_SIGNING_ALLOWED=NO build-for-testing
-      - name: Read a synthetic photo; prove warm lookup, cold failure and same-screen retry
+      - name: Prove the pending cold failure and same-screen retry; then select one public photo
         run: python3 qa/native/isolated_network.py
       - name: Extract only named anonymous attachments
         if: ${{ !cancelled() }}
@@ -52,7 +52,7 @@ jobs:
           set -eu -o pipefail
           for case in testOnePublicPhotoSelectedLocally testWarmPublicManualAssets testWarmOfflineManualLookup testColdOfflineThenOnlineRetry; do
             res="$RUNNER_TEMP/$case.xcresult"
-            test -d "$res" || continue
+            test -f "$res/Info.plist" || continue
             xcrun xcresulttool get test-results summary --path "$res" > "$RUNNER_TEMP/public-proof/$case.json"
             xcrun xcresulttool export attachments --path "$res" --output-path "$RUNNER_TEMP/$case-attachments"
             python3 qa/native/select_evidence.py "$RUNNER_TEMP/$case-attachments" "$RUNNER_TEMP/public-proof"
