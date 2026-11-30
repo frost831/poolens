@@ -1,0 +1,34 @@
+{
+  "generatedAt": "2026-11-30T19:05:21.328Z",
+  "totalSurfaceChecks": 32,
+  "failedSurfaceChecks": 0,
+  "failedFlowChecks": 0,
+  "failures": [],
+  "flowChecks": [
+    {
+      "name": "closing-season hero exposes a Closing Mode CTA",
+      "pass": true
+    },
+    {
+      "name": "Closing Mode CTA routes into app report workflow",
+      "pass": true,
+      "evidence": "https://app.splashlens.com/?tab=report&workflow=closing&mode=closing&utm_source=site&utm_medium=internal&utm_campaign=closing_2026"
+    },
+    {
+      "name": "app report/proof surface renders after closing deep link",
+      "pass": true
+    },
+    {
+      "name": "app Closing workflow button is tappable",
+      "pass": true
+    },
+    {
+      "name": "app exposes closing proof packet/result language",
+      "pass": true
+    },
+    {
+      "name": "app closing checklist/guide surface renders",
+      "pass": true
+    }
+  ]
+}
