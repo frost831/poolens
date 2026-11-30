@@ -12,6 +12,11 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     override func tearDownWithError() throws {
         XCUIDevice.shared.orientation = .portrait
+        // Avoid leaving later tests on the scanner. Never reset the app or its storage.
+        let decline = app.buttons["Use photo or lookup"].firstMatch
+        if decline.exists && decline.isHittable { decline.tap() }
+        let errors = app.buttons["Errors"].firstMatch
+        if errors.exists && errors.isHittable { errors.tap() }
     }
 
     private func capture(_ name: String) {
@@ -28,7 +33,11 @@ final class SplashLensRoundTripUITests: XCTestCase {
         XCTAssertTrue(exists, "Expected control missing", file: file, line: line)
         if !element.isHittable {
             for _ in 0..<4 {
-                app.webViews.firstMatch.swipeUp()
+                if element.frame.midY < app.windows.firstMatch.frame.midY {
+                    app.webViews.firstMatch.swipeDown()
+                } else {
+                    app.webViews.firstMatch.swipeUp()
+                }
                 if element.isHittable { break }
             }
         }
@@ -38,16 +47,40 @@ final class SplashLensRoundTripUITests: XCTestCase {
     }
 
     private func enterTools() {
-        // The installed store shell opens on Counter, not the marketing page.
-        let ready = app.buttons["Errors"].firstMatch.waitForExistence(timeout: 30)
-        if !ready { captureFailure() }
-        XCTAssertTrue(ready, "Counter navigation unavailable at startup")
+        // On repeat launches the last field tab may be Scan. A real consent sheet
+        // covers the navigation; swiping the obscured nav isn't a user action.
+        let nav = app.buttons["Counter mode"].firstMatch
+        let decline = app.buttons["Use photo or lookup"].firstMatch
+        let deadline = Date().addingTimeInterval(35)
+        repeat {
+            if decline.exists && decline.isHittable { decline.tap() }
+            if nav.exists && nav.isHittable { nav.tap() }
+            let intro = app.staticTexts["Pick what is in front of you."].firstMatch
+            if intro.exists && nav.exists && nav.isHittable && app.windows.firstMatch.frame.intersects(intro.frame) { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < deadline
+        captureFailure()
+        XCTFail("Could not reach Counter by navigating the real startup UI")
+    }
+
+    private func openScannerWithoutCamera() {
+        tapVisible(app.buttons["Scan"].firstMatch)
+        let decline = app.buttons["Use photo or lookup"].firstMatch
+        let gallery = app.buttons["Pick Gallery"].firstMatch
+        let deadline = Date().addingTimeInterval(20)
+        repeat {
+            if decline.exists && decline.isHittable { decline.tap() }
+            if gallery.exists && gallery.isHittable && (!decline.exists || !decline.isHittable) { return }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        } while Date() < deadline
+        captureFailure()
+        XCTFail("Scanner did not reach a visible no-camera recovery choice")
     }
 
     private func captureFailure() {
         let suffix = name.contains("Account") ? "account" : name.contains("Gallery") ? "gallery" : "search"
         // Fresh anonymous simulator only. Print presence, not an unrestricted accessibility dump.
-        let labels = ["Counter","Errors","Scan","Verify email","Try again","Open Field Tools","Continue to camera","Pick Gallery"]
+        let labels = ["Counter mode","Errors","Scan","ACCOUNT","Verify email","Try again","Use photo or lookup","Continue to camera","Pick Gallery"]
         for label in labels {
             let control = app.buttons[label].firstMatch
             print("public-control \(label): exists=\(control.exists) hittable=\(control.exists && control.isHittable)")
@@ -96,7 +129,14 @@ final class SplashLensRoundTripUITests: XCTestCase {
         XCTAssertTrue(search.isHittable)
         search.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
-        search.typeText("E05")
+        // Distinguish keyboard input loss from rotation. Ensure each character lands.
+        for (key, expected) in [("E","E"),("0","E0"),("5","E05")] {
+            search.typeText(key)
+            let typed = NSPredicate { _,_ in search.value as? String == expected }
+            let result = XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: typed, object:nil)], timeout: 5)
+            if result != .completed { capture("keyboard-before-rotation") }
+            XCTAssertEqual(result,.completed,"Keyboard did not enter the expected character")
+        }
         capture("keyboard-before-rotation")
         XCTAssertEqual(search.value as? String, "E05", "Typing changed the query before rotation")
         rotate(.landscapeLeft, "keyboard-left", landscape: true)
@@ -108,13 +148,16 @@ final class SplashLensRoundTripUITests: XCTestCase {
         if done.exists && done.isHittable { done.tap() }
         let result = app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'E05' AND label CONTAINS[c] 'flue' AND label CONTAINS[c] 'temperature'")).firstMatch
         XCTAssertTrue(result.waitForExistence(timeout: 12))
+        if !app.keyboards.firstMatch.exists && app.windows.firstMatch.frame.intersects(result.frame) {
+            capture("equipment-code-result")
+        }
         assertStoreControls()
     }
 
     func testAccountKeepsUnsentDraft() {
         enterTools()
-        tapVisible(app.buttons["Scan"].firstMatch)
-        tapVisible(app.buttons.matching(NSPredicate(format: "label ==[c] 'account'")).firstMatch)
+        openScannerWithoutCamera()
+        tapVisible(app.buttons["ACCOUNT"].firstMatch)
         tapVisible(app.buttons["Verify email"].firstMatch)
         let email = app.textFields.matching(NSPredicate(format:"label CONTAINS[c] 'Work email' OR placeholderValue == 'you@company.com'")).firstMatch
         tapVisible(email)
@@ -133,9 +176,8 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     func testGalleryCancelAndManualRecovery() {
         enterTools()
-        tapVisible(app.buttons["Scan"].firstMatch)
-        let start = app.buttons["Continue to camera"].firstMatch
-        if start.waitForExistence(timeout: 3) && start.isHittable { start.tap() }
+        openScannerWithoutCamera()
+        capture("scanner-without-camera")
         let picker = app.buttons["Pick Gallery"].firstMatch
         tapVisible(picker)
         let cancel = app.buttons["Cancel"].firstMatch

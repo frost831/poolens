@@ -10,7 +10,7 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 35
     env:
-      NATIVE_SHA: 8d6d23d3510ca25dc4f87c5846b2746f1c615d54
+      NATIVE_SHA: 5bb949da551f9d693904453cd836f358d6a9784f
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -37,6 +37,8 @@ jobs:
           xcodebuild -project SplashLens.xcodeproj -scheme SplashLens -configuration Debug -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/app" CODE_SIGNING_ALLOWED=NO build
           app="$RUNNER_TEMP/app/Build/Products/Debug-iphonesimulator/SplashLens.app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" = com.splashlens.app
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")" = 1.0.12
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")" = 20
           xcrun simctl install "$PHONE" "$app"
           # Deny only the clean simulator's camera. No device or account is involved.
           xcrun simctl privacy "$PHONE" revoke camera com.splashlens.app

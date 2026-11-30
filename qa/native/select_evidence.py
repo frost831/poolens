@@ -7,6 +7,7 @@ import sys
 src, dst = map(pathlib.Path, sys.argv[1:])
 names = {"portrait", "landscape-left", "landscape-right", "portrait-return", "keyboard-left", "keyboard-return", "keyboard-before-rotation", "account-right-draft", "account-return-draft", "gallery-picker", "gallery-manual-recovery", "failure-account", "failure-gallery", "failure-search"}
 manifest = json.loads((src / "manifest.json").read_text())
+names.update(["scanner-without-camera", "equipment-code-result"])
 for case in manifest:
     for item in case.get("attachments", []):
         name = item.get("suggestedHumanReadableName", "")
