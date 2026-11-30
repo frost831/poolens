@@ -1,4 +1,4 @@
-name: Field Tools 20 unsigned archive, encrypted handoff
+name: Field Tools 20 native cold-recovery archive, encrypted handoff
 on:
   push:
     branches: [qa/fieldtools20-reviewed-archive]
