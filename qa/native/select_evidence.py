@@ -9,6 +9,7 @@ names = {"portrait", "landscape-left", "landscape-right", "portrait-return", "ke
 manifest = json.loads((src / "manifest.json").read_text())
 names.update(["scanner-without-camera", "equipment-code-result"])
 names.add("public-help-footer")
+names.update({"public-privacy-safari","public-support-safari","policy-handoff-missing","policy-heading-missing"})
 names.update(["account-before-rotation","equipment-code-answer-portrait"])
 for case in manifest:
     for item in case.get("attachments", []):

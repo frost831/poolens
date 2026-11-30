@@ -276,10 +276,21 @@ final class SplashLensRoundTripUITests: XCTestCase {
         // Merely read public pages. No email, support or deletion form is submitted.
         for (label,heading) in [("Privacy","Privacy Policy"),("Support","SplashLens Support")] {
             tapVisible(app.links[label].firstMatch)
-            XCTAssertTrue(safari.wait(for:.runningForeground,timeout:15),"Link did not open in Safari")
+            // The prior run's own teardown found MobileSafari foreground just
+            // after the 15-second first-launch deadline. Never launch Safari
+            // from the driver: the actual in-app tap has to do that itself.
+            let opened=safari.wait(for:.runningForeground,timeout:50)
+            if !opened {
+                capture("policy-handoff-missing")
+                print("Policy handoff for \(label): app=\(app.state.rawValue) safari=\(safari.state.rawValue)")
+            }
+            XCTAssertTrue(opened,"In-app link did not open Safari")
             let visible=safari.webViews.firstMatch.descendants(matching:.any).matching(
                 NSPredicate(format:"label ==[c] %@",heading)).firstMatch
-            XCTAssertTrue(visible.waitForExistence(timeout:20),"Expected public destination body did not load")
+            let loaded=visible.waitForExistence(timeout:30)
+            if !loaded { capture("policy-heading-missing") }
+            XCTAssertTrue(loaded,"Expected public destination body did not load")
+            capture(label=="Privacy" ? "public-privacy-safari" : "public-support-safari")
             app.activate()
             XCTAssertTrue(app.wait(for:.runningForeground,timeout:10))
         }
