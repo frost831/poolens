@@ -1,0 +1,29 @@
+name: Field Tools 20 unsigned archive, encrypted handoff
+on:
+  push:
+    branches: [qa/fieldtools20-reviewed-archive]
+    paths: [.github/workflows/fieldtools20-reviewed-archive.yml]
+permissions:
+  contents: read
+jobs:
+  archive:
+    if: github.repository == 'frost831/poolens' && github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: bash qa/native/release/archive.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fieldtools20-encrypted-handoff
+          path: |
+            ${{ runner.temp }}/fieldtools-encrypted-transfer/archive.cms
+            ${{ runner.temp }}/fieldtools-encrypted-transfer/manifest.json
+          if-no-files-found: error
+          retention-days: 1
