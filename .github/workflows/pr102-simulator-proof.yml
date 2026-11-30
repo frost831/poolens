@@ -24,7 +24,9 @@ jobs:
           test "$(git rev-parse "$NATIVE_SHA:ios")" = "$(git rev-parse HEAD:ios)"
           mkdir -p "$RUNNER_TEMP/public-qa"
           python3 qa/native/hosted_inputs.py > "$RUNNER_TEMP/public-qa/hosted-inputs.json"
-          jq -e '.htmlSha256=="00a5bfab1a86131c72e09de2b4a837e724cc91d3691688594a34cf5065a4cb3a" and .scriptSha256=="f300876601b077bd20f2858c45820a5191e6e426faf719b7e4444d0bac0fda5a" and .workerSha256=="4e7b1d4c5f06d698cfe81e777f27f12580bcd5abe22379b70d8920e39433b939"' "$RUNNER_TEMP/public-qa/hosted-inputs.json"
+          # Exact raw production bytes, not a preview, a browser fixture or
+          # a source-only match. The serving checkout uses CRLF for these files.
+          jq -e '.htmlSha256=="76a81c78479f067ed8ce0edc734351068315474048122b197fe6dccbdf0846af" and .script=="/js/app.js?v=20261130-code-search-keyboard" and .scriptSha256=="880f6b35f425b963549ba1294b3c93ca66f57699e34a4bd482e9246f17e5c70f" and .workerSha256=="7310ea7f63e78c675e8c80f676a93fa9b0d8cd732dcc098d99e43f2a619b2ed0"' "$RUNNER_TEMP/public-qa/hosted-inputs.json"
           xcodebuild -version
           xcrun --sdk iphonesimulator --show-sdk-version
           xcrun simctl list devices available -j > "$RUNNER_TEMP/devices.json"
@@ -48,6 +50,8 @@ jobs:
           set -euo pipefail
           xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO \
             -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testPublicEquipmentSearchRetainsDraftThroughRotation test
+          python3 qa/native/hosted_inputs.py > "$RUNNER_TEMP/post-keyboard-hosted.json"
+          cmp "$RUNNER_TEMP/public-qa/hosted-inputs.json" "$RUNNER_TEMP/post-keyboard-hosted.json"
       - name: Select only anonymous QA screenshots and test summary
         if: ${{ !cancelled() }}
         run: |
