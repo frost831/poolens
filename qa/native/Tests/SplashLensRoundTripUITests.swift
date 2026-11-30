@@ -174,8 +174,11 @@ final class SplashLensRoundTripUITests: XCTestCase {
         rotate(.landscapeLeft, "keyboard-left", landscape: true)
         XCTAssertEqual(search.value as? String,"E05")
         XCTAssertTrue(search.isHittable)
+        let leftReadable=checkEditingViewport(search,"keyboard-settled-left")
         rotate(.portrait, "keyboard-return", landscape: false)
         XCTAssertEqual(search.value as? String,"E05")
+        let portraitReadable=checkEditingViewport(search,"keyboard-settled-return")
+        XCTAssertTrue(leftReadable && portraitReadable,"Retained E05 text must be readable after both keyboard transitions")
         let done = app.buttons["Done"].firstMatch
         if done.exists && done.isHittable { done.tap() }
         let result = app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'E05' AND label CONTAINS[c] 'flue' AND label CONTAINS[c] 'temperature'")).firstMatch
@@ -184,6 +187,32 @@ final class SplashLensRoundTripUITests: XCTestCase {
             capture("equipment-code-result")
         }
         assertStoreControls()
+    }
+
+    private func checkEditingViewport(_ field:XCUIElement,_ name:String) -> Bool {
+        let keyboard=app.keyboards.firstMatch
+        let done=app.toolbars.buttons["Done"].firstMatch
+        let window=app.windows.firstMatch
+        // Window rotation and WebKit's scrolling/keyboard animation need not
+        // finish together. Inspect the settled, still-focused editable field
+        // before dismissing the keyboard or deliberately scrolling the page.
+        let end=Date().addingTimeInterval(7)
+        var continuouslyVisibleSince:Date?
+        var passed=false
+        repeat {
+            let f=field.frame, w=window.frame
+            let keyboardTop=min(keyboard.frame.minY,done.exists ? done.frame.minY : keyboard.frame.minY)
+            let clear=keyboard.exists && field.isHittable && f.width>0 && f.height>0 &&
+                w.contains(CGPoint(x:f.midX,y:f.midY)) && f.midY+6<keyboardTop
+            if clear {
+                if let since=continuouslyVisibleSince,Date().timeIntervalSince(since)>=0.7 {passed=true;break}
+                if continuouslyVisibleSince==nil {continuouslyVisibleSince=Date()}
+            } else {continuouslyVisibleSince=nil}
+            RunLoop.current.run(until:Date().addingTimeInterval(0.2))
+        } while Date()<end
+        capture(name)
+        print("Editing bounds \(name): field=\(field.frame) keyboard=\(keyboard.frame) done=\(done.exists ? done.frame : .zero) window=\(window.frame)")
+        return passed
     }
 
     func testAccountKeepsUnsentDraft() {

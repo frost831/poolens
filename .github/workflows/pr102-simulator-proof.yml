@@ -47,7 +47,7 @@ jobs:
         run: |
           set -euo pipefail
           xcodebuild -project qa/native/Acceptance.xcodeproj -scheme Acceptance -destination "id=$PHONE" -derivedDataPath "$RUNNER_TEMP/qa" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ui.xcresult" CODE_SIGNING_ALLOWED=NO \
-            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testPublicPrivacyAndSupportLinks test
+            -only-testing:SplashLensRoundTripAcceptanceUITests/SplashLensRoundTripUITests/testPublicEquipmentSearchRetainsDraftThroughRotation test
       - name: Select only anonymous QA screenshots and test summary
         if: ${{ !cancelled() }}
         run: |
