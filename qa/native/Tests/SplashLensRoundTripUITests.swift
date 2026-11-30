@@ -230,10 +230,21 @@ final class SplashLensRoundTripUITests: XCTestCase {
         openScannerWithoutCamera()
         tapVisible(app.buttons["Pick Gallery"].firstMatch)
         XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 12))
-        // The isolated photo library contains only the public app-icon fixture.
+        // PHPicker is a separate system view. Its grid is not exposed as the
+        // app's collectionViews.cells. Do not tap an arbitrary Apple sample.
+        // Wait for pixels of the one positively identified public icon.
+        let end=Date().addingTimeInterval(55)
+        var confirmed: CGVector?
+        repeat {
+            if let image=XCUIScreen.main.screenshot().image.cgImage {
+                confirmed=publicIconLocation(image)
+            }
+            if confirmed != nil { break }
+            RunLoop.current.run(until:Date().addingTimeInterval(0.75))
+        } while Date()<end
         capture("gallery-synthetic-picker")
-        let item = app.collectionViews.cells.firstMatch
-        tapVisible(item)
+        guard let pos=confirmed else { XCTFail("Known public fixture not uniquely visible in PHPicker"); return }
+        app.coordinate(withNormalizedOffset:pos).tap()
         let add = app.buttons["Add"].firstMatch
         if add.exists && add.isHittable { add.tap() }
         // Deliberately use the tiny icon: the hosted image preflight must identify
@@ -273,6 +284,46 @@ final class SplashLensRoundTripUITests: XCTestCase {
             done.fulfill()
         }.resume()
         wait(for:[done],timeout:12)
+    }
+
+    private func publicIconLocation(_ image: CGImage) -> CGVector? {
+        // 8x8 sRGB fingerprint of the same SHA-pinned 40x40 public icon that
+        // the isolated add-only helper imported. This is test code only.
+        let reference=Array(Data(base64Encoded:"A3yzBIXGAH/FBIXHBIXHAH/FBIXGA3yzBIXGAIHGKpfPlcvnlcvnKpfPAIHGBIXGBobIAH/Ei8bler3heb3hjcfmAH7EB4fIA4THAHnCa7fei8blkMjmY7LcAH3EAIHFA4THc7rgodHqpdPrb7jfiMTkmc3oNp3SCYfJSqbWO5/Te77hjcfmXbDbQKHUM5vSAoPGDYrKDYnJI5TOLJjQE4zKDYrKCIbHA3yzAIPFAILGBIXHCYfIAIPHAILFAnyz")!)
+        let w=150, h=Int((Double(image.height)*Double(w)/Double(image.width)).rounded())
+        guard h>w && h<500 && reference.count==192 else {return nil}
+        var pixels=[UInt8](repeating:0,count:w*h*4)
+        let drew=pixels.withUnsafeMutableBytes { buffer -> Bool in
+            guard let space=CGColorSpace(name: CGColorSpace.sRGB),
+                  let ctx=CGContext(data:buffer.baseAddress,width:w,height:h,bitsPerComponent:8,bytesPerRow:4*w,space:space,
+                                    bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue|CGBitmapInfo.byteOrder32Big.rawValue) else{return false}
+            ctx.interpolationQuality = .high
+            ctx.draw(image,in:CGRect(x:0,y:0,width:w,height:h))
+            return true
+        }
+        guard drew else{return nil}
+        // The actual iPhone portrait picker presents three square thumbnails
+        // per row. Search all columns/vertical offsets; reject ambiguous matches.
+        let size=w/3
+        var results=[(s:Int,x:Int,y:Int)]()
+        for x in [0,size,2*size] {
+            for y in stride(from:0,through:h-size,by:2) {
+                var total=0
+                for j in 0..<8 {for i in 0..<8 {
+                    let cy=y+(2*j+1)*size/16, cx=x+(2*i+1)*size/16
+                    for c in 0..<3 {
+                        var sum=0
+                        for dy in [-2,0,2] {for dx in [-2,0,2] {sum+=Int(pixels[((cy+dy)*w+cx+dx)*4+c])}}
+                        total+=abs(sum/9-Int(reference[(j*8+i)*3+c]))
+                    }
+                }}
+                results.append((total/192,x,y))
+            }
+        }
+        guard let best=results.min(by:{$0.s<$1.s}),best.s<=18 else{return nil}
+        let independent=results.filter{$0.x != best.x || abs($0.y-best.y)>size/2}
+        guard independent.allSatisfy({$0.s>=best.s+10}) else{return nil}
+        return CGVector(dx:(CGFloat(best.x)+CGFloat(size)/2)/CGFloat(w),dy:(CGFloat(best.y)+CGFloat(size)/2)/CGFloat(h))
     }
 
     private func manualOfflineWitness() {

@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [cold, gallery]
+        case: [cold, gallery, warm]
     env:
       CASE: ${{ matrix.case }}
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer
@@ -26,7 +26,7 @@ jobs:
         run: |
           set -eu -o pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          git diff --exit-code df26c0751f1ce9b934d2fa8cca8e2e8573f9cde7 HEAD -- ios SplashLens.xcodeproj project.yml
+          git diff --exit-code 8e254b0e9a0d2cba758562853dde1cab48b70e70 HEAD -- ios SplashLens.xcodeproj project.yml
           mkdir -m 700 "$RUNNER_TEMP/public-proof"
           python3 qa/native/hosted_inputs.py > "$RUNNER_TEMP/public-proof/hosted-inputs.json"
           runtime=com.apple.CoreSimulator.SimRuntime.iOS-26-4

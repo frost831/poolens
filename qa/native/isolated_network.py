@@ -16,7 +16,7 @@ project="qa/native/Acceptance.xcodeproj"
 app=tmp/"app/Build/Products/Debug-iphonesimulator/SplashLens.app"
 cold=os.environ["COLD"]
 case=os.environ["CASE"]
-require(case in ("cold","gallery"),"unknown acceptance case")
+require(case in ("cold","gallery","warm"),"unknown acceptance case")
 
 def run(*a,timeout=75,**kw):
     return sp.run(list(map(str,a)),check=True,timeout=timeout,**kw)
@@ -88,6 +88,17 @@ def main():
     # 46483855375. Do not repeat those cases or use their cached data here.
     # Separate hosts, one newly created device each. Installed, never launched.
     checked_install(cold,app,"com.splashlens.app")
+    if case=="warm":
+        # The native cache/retry interaction changed in 8e254b0. Revalidate the
+        # new binary without seeding or accessing the independent cold device.
+        seed_case="testWarmPublicManualAssets"; offline_case="testWarmOfflineManualLookup"
+        all_results[seed_case]=test(seed_case,cold);record()
+        require(all_results[seed_case],"online seed did not reach the real manual lookup")
+        with outage():
+            all_results[offline_case]=test(offline_case,cold)
+        record()
+        require(all_results[offline_case],"new candidate did not retain a useful warm offline shell")
+        return
     if case=="gallery":
         from seed_fixture import seed
         all_results["fixtureImported"]=False;record()
