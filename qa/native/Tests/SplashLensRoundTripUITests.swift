@@ -50,9 +50,22 @@ final class SplashLensRoundTripUITests: XCTestCase {
     private func dismissOptionalFieldFeedback() {
         // Only the named voluntary tester survey. Never send feedback or touch
         // the account sheet's similarly named cancel button.
-        let heading = app.descendants(matching:.any).matching(NSPredicate(format:"label == %@", "What slowed you down today?")).firstMatch
-        let later = app.buttons["Not Now"].firstMatch
-        if heading.exists && later.exists && later.isHittable { later.tap() }
+        let close = app.buttons["Close feedback"].firstMatch
+        guard close.exists else { return }
+        if !close.isHittable {
+            let done=app.toolbars.buttons["Done"].firstMatch
+            if app.keyboards.firstMatch.exists && done.exists && done.isHittable { done.tap() }
+            if !close.isHittable { app.webViews.firstMatch.swipeDown() }
+        }
+        if close.isHittable { close.tap() }
+        else {
+            let later=app.buttons["Not Now"].firstMatch
+            if !later.isHittable { app.webViews.firstMatch.swipeUp() }
+            XCTAssertTrue(later.isHittable,"Named feedback dialog has no reachable dismiss action")
+            later.tap()
+        }
+        let gone=NSPredicate { _,_ in !close.exists }
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:gone,object:nil)],timeout:5),.completed)
     }
 
     private func enterTools() {
@@ -61,12 +74,16 @@ final class SplashLensRoundTripUITests: XCTestCase {
         let nav = app.buttons["Counter mode"].firstMatch
         let decline = app.buttons["Use photo or lookup"].firstMatch
         let deadline = Date().addingTimeInterval(35)
+        var requestedCounter=false
         repeat {
             dismissOptionalFieldFeedback()
             if decline.exists && decline.isHittable { decline.tap() }
-            if nav.exists && nav.isHittable { nav.tap() }
             let intro = app.staticTexts["Pick what is in front of you."].firstMatch
             if intro.exists && nav.exists && nav.isHittable && app.windows.firstMatch.frame.intersects(intro.frame) { return }
+            if !requestedCounter && !app.keyboards.firstMatch.exists && nav.exists && nav.isHittable {
+                nav.tap()
+                requestedCounter=true
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         } while Date() < deadline
         captureFailure()
@@ -74,7 +91,11 @@ final class SplashLensRoundTripUITests: XCTestCase {
     }
 
     private func openScannerWithoutCamera() {
-        tapVisible(app.buttons["Scan"].firstMatch)
+        // Use the actual Counter PartSnap card. This explicitly chooses parts,
+        // unlike Scan which may reopen the user's previous Lookup sub-tab.
+        let card=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'PartSnap' AND label CONTAINS[c] 'model number'")).firstMatch
+        let normal=app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'Part' AND label CONTAINS[c] 'Open PartSnap'")).firstMatch
+        tapVisible(card.exists && card.isHittable ? card : normal)
         let decline = app.buttons["Use photo or lookup"].firstMatch
         let gallery = app.buttons["Pick Gallery"].firstMatch
         let deadline = Date().addingTimeInterval(20)
@@ -207,9 +228,12 @@ final class SplashLensRoundTripUITests: XCTestCase {
         capture("gallery-picker")
         cancel.tap()
         tapVisible(app.buttons["Code Lookup"].firstMatch)
-        let field = app.textFields.matching(NSPredicate(format:"placeholderValue == 'Type a model number or equipment code'")).firstMatch
+        let field = app.textFields.matching(NSPredicate(format:"placeholderValue == %@", "Type error code (e.g. E05, ERR 3, LO, FLO)")).firstMatch
         tapVisible(field)
-        field.typeText("E05")
+        for (key,want) in [("E","E"),("0","E0"),("5","E05")] {
+            field.typeText(key)
+            XCTAssertEqual(field.value as? String,want)
+        }
         XCTAssertEqual(field.value as? String, "E05")
         capture("gallery-manual-recovery")
         assertStoreControls()
@@ -229,5 +253,26 @@ final class SplashLensRoundTripUITests: XCTestCase {
         XCTAssertTrue(hit.isHittable)
         XCTAssertFalse(app.keyboards.firstMatch.exists,"Do not use a keyboard-obscured result for the listing")
         capture("equipment-code-answer-portrait")
+    }
+
+    func testPublicPrivacyAndSupportLinks() {
+        enterTools()
+        tapVisible(app.links["Privacy & help"].firstMatch)
+        for label in ["Privacy","Terms","Support","Delete account or data"] {
+            let link=app.links[label].firstMatch
+            XCTAssertTrue(link.exists && link.isHittable,"Footer link not reachable: "+label)
+        }
+        capture("public-help-footer")
+        let safari=XCUIApplication(bundleIdentifier:"com.apple.mobilesafari")
+        // Merely read public pages. No email, support or deletion form is submitted.
+        for (label,heading) in [("Privacy","Privacy Policy"),("Support","SplashLens Support")] {
+            tapVisible(app.links[label].firstMatch)
+            XCTAssertTrue(safari.wait(for:.runningForeground,timeout:15),"Link did not open in Safari")
+            let visible=safari.webViews.firstMatch.descendants(matching:.any).matching(
+                NSPredicate(format:"label ==[c] %@",heading)).firstMatch
+            XCTAssertTrue(visible.waitForExistence(timeout:20),"Expected public destination body did not load")
+            app.activate()
+            XCTAssertTrue(app.wait(for:.runningForeground,timeout:10))
+        }
     }
 }
