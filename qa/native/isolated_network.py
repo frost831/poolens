@@ -22,6 +22,24 @@ def run(*a,timeout=75,**kw):
 def capture(*a,**kw):return run(*a,stdout=sp.PIPE,**kw).stdout
 def sim(*a,**kw):return run("xcrun","simctl",*a,**kw)
 def boot(d):sim("boot",d,timeout=75);sim("bootstatus",d,"-b",timeout=300)
+def checked_install(d, package, bundle):
+    require(d==cold and re.fullmatch(r"[0-9A-Fa-f-]{36}",d),"wrong disposable simulator")
+    expected=plistlib.loads((package/"Info.plist").read_bytes())
+    require(expected["CFBundleIdentifier"]==bundle,"install input ID mismatch")
+    for attempt in (1,2):
+        try: sim("install",d,package,timeout=180)
+        except (sp.CalledProcessError,sp.TimeoutExpired) as e:
+            print("install RPC",attempt,type(e).__name__,"; checking actual installed app",flush=True)
+        try:
+            raw=capture("xcrun","simctl","get_app_container",d,bundle,"app",timeout=30)
+            installed=pathlib.Path(raw.decode().strip()).resolve(strict=True)
+            require(d in installed.parts and installed.suffix==".app","wrong installed location")
+            actual=plistlib.loads((installed/"Info.plist").read_bytes())
+            require(all(actual.get(k)==expected[k] for k in ("CFBundleIdentifier","CFBundleVersion")),"wrong installed build")
+            return
+        except (sp.CalledProcessError,sp.TimeoutExpired,FileNotFoundError):
+            if attempt==2: raise
+            sim("bootstatus",d,"-b",timeout=90)
 def dialog(name,device):
     return ["xcodebuild","-project",project,"-scheme","Acceptance","-destination","id="+device,
             "-derivedDataPath",str(tmp/"extra"),"-parallel-testing-enabled","NO","-resultBundlePath",str(tmp/(name+".xcresult")),
@@ -68,16 +86,19 @@ def main():
     # The online seed and real blocked-origin warm lookup already passed in
     # 46483855375. Do not repeat those cases or use their cached data here.
     sim("shutdown",warm)
+    # Boot and install while online. Never launch the actual cold app until
+    # the blocked-origin witness; installing it does not seed its WebKit data.
+    boot(cold)
+    checked_install(cold,app,"com.splashlens.app")
+    runner_id="com.splashlens.qa.simulation.xctrunner"
+    matches=[p.parent for p in (tmp/"extra/Build/Products").glob("Debug-iphonesimulator/*-Runner.app/Info.plist")
+             if plistlib.loads(p.read_bytes()).get("CFBundleIdentifier")==runner_id]
+    require(len(matches)==1,"expected one compiled acceptance runner with the reviewed ID")
+    checked_install(cold,matches[0],runner_id)
     with outage() as restore:
-        boot(cold);sim("install",cold,app)
         coldtest="testColdOfflineThenOnlineRetry"
         # The cold test proves the origin is unreachable before the host restores
         # access. It taps the SAME visible native retry button after a fresh probe.
-        runner_id="com.splashlens.qa.simulation.xctrunner"
-        matches=[p.parent for p in (tmp/"extra/Build/Products").glob("Debug-iphonesimulator/*-Runner.app/Info.plist")
-                 if plistlib.loads(p.read_bytes()).get("CFBundleIdentifier")==runner_id]
-        require(len(matches)==1,"expected one compiled acceptance runner with the reviewed ID")
-        sim("install",cold,matches[0],timeout=90)
         root=pathlib.Path(capture("xcrun","simctl","get_app_container",cold,runner_id,"data",timeout=60).decode().strip()).resolve(strict=True)
         require(cold in root.parts and root.parent.name=="Application" and re.fullmatch(r"[0-9A-Fa-f-]{36}",root.name),
                 "unexpected data container for the disposable cold test runner")
