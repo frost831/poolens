@@ -192,4 +192,95 @@ final class SplashLensRoundTripUITests: XCTestCase {
         capture("gallery-manual-recovery")
         assertStoreControls()
     }
+
+    func testOnePublicPhotoSelectedLocally() {
+        enterTools()
+        openScannerWithoutCamera()
+        tapVisible(app.buttons["Pick Gallery"].firstMatch)
+        XCTAssertTrue(app.buttons["Cancel"].firstMatch.waitForExistence(timeout: 12))
+        // The isolated photo library contains only the public app-icon fixture.
+        let item = app.collectionViews.cells.firstMatch
+        tapVisible(item)
+        let add = app.buttons["Add"].firstMatch
+        if add.exists && add.isHittable { add.tap() }
+        // Deliberately use the tiny icon: the hosted image preflight must identify
+        // its low resolution after the native bridge decodes it. No inference call.
+        XCTAssertTrue(app.staticTexts["Move closer"].firstMatch.waitForExistence(timeout:20),
+                      "Expected the actual low-resolution image result; picker dismissal alone is insufficient")
+        XCTAssertTrue(app.buttons["Choose another photo"].firstMatch.exists)
+        capture("one-photo-local-result")
+        // No fourth capture, account, remote AI request or claim of recognition.
+        tapVisible(app.buttons["Errors"].firstMatch)
+        XCTAssertTrue(app.searchFields["Search equipment codes, symptoms, and brands"].firstMatch.waitForExistence(timeout: 10))
+    }
+
+    private func originProbe(reachable: Bool) {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.timeoutIntervalForRequest = 6
+        let session = URLSession(configuration: config)
+        defer { session.invalidateAndCancel() }
+        let done = expectation(description:"Independent simulator origin probe")
+        let url = URL(string:"https://app.splashlens.com/?store=ios&qa_network_probe="+UUID().uuidString)!
+        session.dataTask(with:url) { data,response,error in
+            if reachable {
+                XCTAssertNil(error)
+                XCTAssertEqual((response as? HTTPURLResponse)?.statusCode,200)
+                XCTAssertTrue(String(data:data ?? Data(),encoding:.utf8)?.contains("SplashLens") == true)
+            } else {
+                XCTAssertNil(response, "Cold URLSession probe was not blocked on this simulator")
+                let err = error as NSError?
+                XCTAssertEqual(err?.domain,NSURLErrorDomain)
+                XCTAssertTrue([NSURLErrorCannotConnectToHost,NSURLErrorCannotFindHost,NSURLErrorNotConnectedToInternet,
+                               NSURLErrorDNSLookupFailed,NSURLErrorNetworkConnectionLost,NSURLErrorTimedOut].contains(err?.code ?? 0))
+            }
+            done.fulfill()
+        }.resume()
+        wait(for:[done],timeout:12)
+    }
+
+    private func manualOfflineWitness() {
+        enterTools()
+        tapVisible(app.buttons["Errors"].firstMatch)
+        let s = app.searchFields["Search equipment codes, symptoms, and brands"].firstMatch
+        tapVisible(s)
+        s.typeText("E"); XCTAssertEqual(s.value as? String,"E")
+        s.typeText("0"); XCTAssertEqual(s.value as? String,"E0")
+        s.typeText("5"); XCTAssertEqual(s.value as? String,"E05")
+        let hit = app.buttons.matching(NSPredicate(format:"label BEGINSWITH[c] 'E05' AND label CONTAINS[c] 'flue' AND label CONTAINS[c] 'temperature'")).firstMatch
+        XCTAssertTrue(hit.waitForExistence(timeout:12))
+    }
+
+    func testWarmPublicManualAssets() {
+        originProbe(reachable:true)
+        manualOfflineWitness()
+    }
+
+    func testWarmOfflineManualLookup() {
+        originProbe(reachable:false)
+        manualOfflineWitness()
+        capture("warm-offline-code-answer")
+    }
+
+    func testColdOfflineThenOnlineRetry() {
+        originProbe(reachable:false)
+        let retry=app.buttons["Try again"].firstMatch
+        XCTAssertTrue(retry.waitForExistence(timeout:45))
+        XCTAssertTrue(retry.isHittable)
+        XCTAssertFalse(app.buttons["Errors"].firstMatch.exists, "Unexpected cached shell on never-launched simulator")
+        capture("cold-offline-retry")
+        let tmp=FileManager.default.temporaryDirectory
+        do {
+            try Data("cold-failure-visible".utf8).write(to:tmp.appendingPathComponent("fieldtools-cold-proof"),options:.withoutOverwriting)
+        } catch { XCTFail("Could not record cold-device witness"); return }
+        let marker=tmp.appendingPathComponent("fieldtools-network-restored")
+        let restored=NSPredicate { _,_ in FileManager.default.fileExists(atPath:marker.path) }
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:restored,object:nil)],timeout:70),.completed)
+        originProbe(reachable:true)
+        retry.tap()
+        enterTools()
+        XCTAssertFalse(retry.exists)
+        capture("cold-online-recovered")
+    }
 }
