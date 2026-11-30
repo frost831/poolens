@@ -23,20 +23,36 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     private func tapVisible(_ element: XCUIElement, timeout: TimeInterval = 12,
                             file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(element.waitForExistence(timeout: timeout), "Expected control missing", file: file, line: line)
+        let exists = element.waitForExistence(timeout: timeout)
+        if !exists { captureFailure() }
+        XCTAssertTrue(exists, "Expected control missing", file: file, line: line)
         if !element.isHittable {
             for _ in 0..<4 {
                 app.webViews.firstMatch.swipeUp()
                 if element.isHittable { break }
             }
         }
+        if !element.isHittable { captureFailure() }
         XCTAssertTrue(element.isHittable, "Control not reachable", file: file, line: line)
         element.tap()
     }
 
     private func enterTools() {
         // The installed store shell opens on Counter, not the marketing page.
-        XCTAssertTrue(app.buttons["Errors"].firstMatch.waitForExistence(timeout: 30))
+        let ready = app.buttons["Errors"].firstMatch.waitForExistence(timeout: 30)
+        if !ready { captureFailure() }
+        XCTAssertTrue(ready, "Counter navigation unavailable at startup")
+    }
+
+    private func captureFailure() {
+        let suffix = name.contains("Account") ? "account" : name.contains("Gallery") ? "gallery" : "search"
+        // Fresh anonymous simulator only. Print presence, not an unrestricted accessibility dump.
+        let labels = ["Counter","Errors","Scan","Verify email","Try again","Open Field Tools","Continue to camera","Pick Gallery"]
+        for label in labels {
+            let control = app.buttons[label].firstMatch
+            print("public-control \(label): exists=\(control.exists) hittable=\(control.exists && control.isHittable)")
+        }
+        capture("failure-" + suffix)
     }
 
     private func assertStoreControls() {
@@ -81,6 +97,8 @@ final class SplashLensRoundTripUITests: XCTestCase {
         search.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         search.typeText("E05")
+        capture("keyboard-before-rotation")
+        XCTAssertEqual(search.value as? String, "E05", "Typing changed the query before rotation")
         rotate(.landscapeLeft, "keyboard-left", landscape: true)
         XCTAssertEqual(search.value as? String,"E05")
         XCTAssertTrue(search.isHittable)
