@@ -17,10 +17,10 @@ The adjacent images and results are local browser-component evidence, not authen
 
 ## Production verification: 2026-11-30 19:02-19:08 UTC
 
-[PR109](https://github.com/frost831/poolens/pull/109) merged at `2cd32688057fe2426b06544ee47ed66788f89e2d`, and [master CI46490716645](https://github.com/frost831/poolens/actions/runs/46490716645) passed. Cloudflare production deployment `4f5481f4-c779-4ac3-af8a-6d52e29ce53c` serves that runtime source at https://app.splashlens.com and https://4f5481f4.poolens.pages.dev.
+[PR #109](https://github.com/frost831/poolens/pull/109) merged at `2cd32688057fe2426b06544ee47ed66788f89e2d`, and [master CI run 46490716645](https://github.com/frost831/poolens/actions/runs/46490716645) passed. Cloudflare production deployment `4f5481f4-c779-4ac3-af8a-6d52e29ce53c` serves that runtime source at https://app.splashlens.com and https://4f5481f4.poolens.pages.dev.
 
-All five viewport consent and policy-link checks passed on production. The same synthetic, intercepted-request boundary applies: no real scan image was transmitted to a backend or provider. A separate live audit passed32 app/site surfaces and6 workflow checks, with no failures. See the adjacent production viewport results and smoke summary.
+All five viewport consent and policy-link checks passed on production. The same synthetic, intercepted-request boundary applies: no real scan image was transmitted to a backend or provider. A separate live audit passed 32 app/site surfaces and 6 workflow checks, with no failures. See the adjacent production viewport results and smoke summary.
 
-Live JavaScript and service-worker bytes match the canonical source exactly. The HTML also matches after newline normalization and removal of the single existing managed Cloudflare Insights beacon injected by the hosting layer. Fingerprints and the exact-source comparison receipt are saved alongside this note. Existing policy and support links are the PR108 release, included in this deployed source.
+Live JavaScript and service-worker bytes match the canonical source exactly. The HTML also matches after newline normalization and removal of the single existing managed Cloudflare Insights beacon injected by the hosting layer. Fingerprints and the exact-source comparison receipt are saved alongside this note. Existing policy and support links are the PR #108 release, included in this deployed source.
 
 This receipt qualifies the hosted web changes. It does not claim authenticated AI inference, a native purchase, physical camera acceptance, a signed iOS upload or a new App Review submission. Those require their separate native release evidence.
