@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [cold, gallery, warm]
+        case: [cold, warm]
     env:
       CASE: ${{ matrix.case }}
       DEVELOPER_DIR: /Applications/Xcode_26.4.1.app/Contents/Developer

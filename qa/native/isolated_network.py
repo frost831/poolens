@@ -1,5 +1,5 @@
 """Single disposable GitHub-hosted machine; exact-name outage, no TLS intercept or production hook."""
-import hashlib, ipaddress, json, os, pathlib, plistlib, re, socket, subprocess as sp, sys, tempfile, time
+import hashlib, ipaddress, json, os, pathlib, plistlib, pty, re, select, socket, subprocess as sp, sys, tempfile, time
 from contextlib import contextmanager
 
 def require(ok,msg):
@@ -49,6 +49,43 @@ def dialog(name,device):
 def test(name,device):
     try: run(*dialog(name,device),timeout=280); return True
     except (sp.CalledProcessError,sp.TimeoutExpired): return False
+
+def cold_witness(name,restore):
+    """Restore after XCTest records the actual accessible retry, not a speculative data-container path."""
+    master,slave=pty.openpty()
+    try:
+        command=sp.Popen(dialog(name,cold),stdout=slave,stderr=slave,stdin=sp.DEVNULL)
+    finally:
+        os.close(slave)
+    witnessed=False
+    pending=b""
+    try:
+        end=time.monotonic()+320
+        while time.monotonic()<end:
+            if not select.select([master],[],[],1)[0]:
+                if command.poll() is not None:break
+                continue
+            try:chunk=os.read(master,32768)
+            except OSError as err:
+                if err.errno==5:break  # PTY closed by xcodebuild.
+                raise
+            if not chunk:break
+            pending+=chunk
+            while b"\n" in pending:
+                line,pending=pending.split(b"\n",1); line=line.rstrip(b"\r")
+                print(line.decode("utf-8","replace"),flush=True)
+                # A single test on a newly created anonymous simulator. XCTest
+                # emits this EXACT line after both the off-origin and retry UI
+                # assertions. Do not match source text, client data or summaries.
+                if re.fullmatch(rb"\s*t\s*=\s*[0-9.]+s\s+Added attachment named 'public-qa-cold-offline-retry'\s*",line):
+                    require(not witnessed,"duplicate XCTest cold witness")
+                    restore();witnessed=True
+            require(len(pending)<1024*1024,"unexpected xcodebuild line length")
+        status=command.wait(timeout=10)
+        return status==0 and witnessed
+    finally:
+        os.close(master)
+        if command.poll() is None:command.terminate();command.wait(timeout=15)
 
 def flush():
     run("sudo","-n","dscacheutil","-flushcache")
@@ -117,32 +154,7 @@ def main():
         coldtest="testColdOfflineThenOnlineRetry"
         # The cold test proves the origin is unreachable before the host restores
         # access. It taps the SAME visible native retry button after a fresh probe.
-        root=pathlib.Path(capture("xcrun","simctl","get_app_container",cold,runner_id,"data",timeout=60).decode().strip()).resolve(strict=True)
-        require(cold in root.parts and root.parent.name=="Application" and re.fullmatch(r"[0-9A-Fa-f-]{36}",root.name),
-                "unexpected data container for the disposable cold test runner")
-        marker=root/"tmp"/"fieldtools-cold-proof"
-        require(not marker.exists(),"not a fresh cold test-runner container")
-        p=sp.Popen(dialog(coldtest,cold))
-        try:
-            require(re.fullmatch(r"[0-9A-Fa-f-]{36}",cold),"unexpected created device ID")
-            # Read ONLY the one new throwaway device's narrowly named test marker.
-            # Concurrent simctl RPCs previously wedged during XCTest installation.
-            limit=time.monotonic()+320
-            while time.monotonic()<limit and p.poll() is None:
-                if marker.exists():
-                    msg=marker
-                    require(msg.resolve(strict=True)==msg and msg.is_file() and msg.stat().st_size==20
-                            and msg.read_bytes()==b"cold-failure-visible","invalid cold-device witness")
-                    restore()
-                    with msg.with_name("fieldtools-network-restored").open("x") as f:f.write("live")
-                    break
-                time.sleep(2)
-            all_results[coldtest]=p.wait(timeout=100)==0
-        except sp.TimeoutExpired:
-            print("Cold test timed out before the complete offline/retry witness",flush=True)
-            all_results[coldtest]=False
-        finally:
-            if p.poll() is None:p.terminate();p.wait(timeout=15)
+        all_results[coldtest]=cold_witness(coldtest,restore)
     record()
     if not all_results[coldtest]:
         # Supplement the named anonymous screenshot. No raw OS log is retained

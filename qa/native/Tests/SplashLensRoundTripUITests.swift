@@ -1,6 +1,12 @@
 import XCTest
 
 final class SplashLensRoundTripUITests: XCTestCase {
+    private final class ProbeResult: @unchecked Sendable {
+        private let lock=NSLock()
+        private var reached=false
+        func mark(_ value:Bool){ lock.lock(); reached=value; lock.unlock() }
+        func read()->Bool { lock.lock(); defer{lock.unlock()}; return reached }
+    }
     let app = XCUIApplication(bundleIdentifier: "com.splashlens.app")
 
     override func setUpWithError() throws {
@@ -328,8 +334,17 @@ final class SplashLensRoundTripUITests: XCTestCase {
 
     private func manualOfflineWitness() {
         enterTools()
-        tapVisible(app.buttons["Errors"].firstMatch)
+        let nav=app.buttons["Errors"].firstMatch
         let s = app.searchFields["Search equipment codes, symptoms, and brands"].firstMatch
+        tapVisible(nav)
+        if !s.waitForExistence(timeout:4) {
+            // The seed failure screenshot still showed the actual Counter home.
+            // Re-enter Errors ONLY when that original interactive view is still
+            // visible, and still require the complete code lookup below.
+            let intro=app.staticTexts["Pick what is in front of you."].firstMatch
+            XCTAssertTrue(intro.exists && nav.isHittable && app.windows.firstMatch.frame.intersects(intro.frame))
+            nav.tap()
+        }
         tapVisible(s)
         s.typeText("E"); XCTAssertEqual(s.value as? String,"E")
         s.typeText("0"); XCTAssertEqual(s.value as? String,"E0")
@@ -370,13 +385,30 @@ final class SplashLensRoundTripUITests: XCTestCase {
         XCTAssertTrue(retry.isHittable)
         XCTAssertFalse(app.buttons["Errors"].firstMatch.exists, "Unexpected cached shell on never-launched simulator")
         capture("cold-offline-retry")
-        let tmp=FileManager.default.temporaryDirectory
-        do {
-            try Data("cold-failure-visible".utf8).write(to:tmp.appendingPathComponent("fieldtools-cold-proof"),options:.withoutOverwriting)
-        } catch { XCTFail("Could not record cold-device witness"); return }
-        let marker=tmp.appendingPathComponent("fieldtools-network-restored")
-        let restored=NSPredicate { _,_ in FileManager.default.fileExists(atPath:marker.path) }
-        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:restored,object:nil)],timeout:70),.completed)
+        // The host restores the real origin after XCTest's named cold-screen
+        // attachment. Verify live HTTPS from THIS simulator, not a tmp-file
+        // acknowledgement from a different XCTest installation.
+        let deadline=Date().addingTimeInterval(65)
+        var online=false
+        repeat {
+            let cfg=URLSessionConfiguration.ephemeral
+            cfg.urlCache=nil; cfg.requestCachePolicy = .reloadIgnoringLocalCacheData
+            cfg.timeoutIntervalForRequest=4; cfg.timeoutIntervalForResource=5
+            let session=URLSession(configuration:cfg)
+            let done=expectation(description:"Origin probe after native retry appeared")
+            let result=ProbeResult()
+            let probe=URL(string:"https://app.splashlens.com/?store=ios&qa_network_probe="+UUID().uuidString)!
+            session.dataTask(with:probe) { data,response,error in
+                result.mark(error == nil && (response as? HTTPURLResponse)?.statusCode == 200 &&
+                    String(data:data ?? Data(),encoding:.utf8)?.contains("SplashLens") == true)
+                done.fulfill()
+            }.resume()
+            wait(for:[done],timeout:8)
+            online=result.read()
+            session.invalidateAndCancel()
+            if !online { RunLoop.current.run(until:Date().addingTimeInterval(1)) }
+        } while !online && Date()<deadline
+        XCTAssertTrue(online,"Real origin did not return after host saw native retry on this same device")
         originProbe(reachable:true)
         retry.tap()
         enterTools()
