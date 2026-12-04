@@ -1,11 +1,11 @@
-const CACHE = 'splashlens-v78-code-search-keyboard';
+const CACHE = 'splashlens-v79-first-task-code';
 const ASSETS = [
   '/',
   '/js/errors.js?v=20261010-hayward-safety',
   '/js/data.js?v=20261013-crew',
   '/js/i18n.js?v=20261030-closing-short',
   '/js/play-billing.js?v=20261123-hinge-safe-1',
-  '/js/app.js?v=20261130-code-search-keyboard',
+  '/js/app.js?v=20261204-first-task-code',
   '/js/learning-feedback.js?v=20261123-learning-pilot',
   '/js/stop-flow.js?v=20261012-stop-flow',
   '/js/day-recap.js?v=20261012-day-recap',

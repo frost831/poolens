@@ -727,10 +727,11 @@ function initCounterModeHome(start) {
 }
 
 function openFirstStart(path) {
-  if (!['closing', 'chlorine', 'salt', 'partsnap'].includes(path)) return;
+  if (!['code', 'closing', 'chlorine', 'salt', 'partsnap'].includes(path)) return;
   trackSplashLensEvent('first_open_start_selected', { path });
-  trackFirstActionStarted(getSplashLensRole() || 'tech', `first_open_${path}`);
-  if (path === 'closing') {
+  if (path === 'code') {
+    focusErrorSearch();
+  } else if (path === 'closing') {
     showTab('guide');
     switchClType('closing');
   } else if (path === 'partsnap') {
@@ -875,8 +876,6 @@ function startFieldChallenge(path = 'partsnap') {
     route: normalized,
     source: 'homepage_challenge',
   });
-  trackFirstActionStarted(getSplashLensRole() || 'tech', `field60_${normalized}`);
-
   if (normalized === 'closing') {
     enterSplashLensApp('guide');
     setTimeout(() => switchClType('closing'), 120);
